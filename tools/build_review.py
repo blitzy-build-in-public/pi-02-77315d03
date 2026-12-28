@@ -2960,7 +2960,9 @@ def _load_narratives(
 
     A non-empty manifest requires one file per repository plus
     ``cross-repository-conclusions.md``; an empty manifest requires
-    ``no-connected-repositories.md`` instead and no per-repository file.
+    ``no-connected-repositories.md`` instead and no per-repository file.  That
+    file fills both §6 and §7 from its two ``###`` sections, which
+    :func:`_split_empty_estate_narrative` divides between the two sections.
 
     Raises:
         NarrativeMissing: A required file is missing; its path is the message.
@@ -4046,18 +4048,93 @@ def _render_gaps(
 # ---------------------------------------------------------------------------
 
 
+def _narrative_section_split(lines: Sequence[str]) -> int | None:
+    """Return the index of the line that opens the section 7 narrative passage.
+
+    The empty-estate narrative ``no-connected-repositories.md`` fills both §6
+    and §7, one authored ``###`` section per rendered section.  The split is
+    the first ``###`` heading that has content before it: everything before it
+    fills §6 and everything after it fills §7.  A ``###`` line inside a fenced
+    code block is not a section boundary.
+
+    Arguments:
+        lines: The narrative file's lines, without line terminators.
+
+    Returns:
+        The index of the heading line that opens the section 7 passage, or
+        ``None`` when the file carries a single section.
+    """
+    fence: str | None = None
+    seen_content = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            continue
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            fence = stripped[:3]
+            seen_content = True
+            continue
+        if line.startswith("### "):
+            if seen_content:
+                return index
+            continue
+        if stripped:
+            seen_content = True
+    return None
+
+
+def _split_empty_estate_narrative(
+    text: str | None,
+) -> tuple[str | None, str | None]:
+    """Split the empty-estate narrative into its section 6 and 7 passages.
+
+    ``review/narrative/no-connected-repositories.md`` is the one narrative file
+    the empty-manifest branch requires, and it fills both §6 and §7.  Its first
+    ``###`` section states what was attempted and what cannot be concluded
+    (§6); the section the next heading opens states the conclusions and the
+    actions the requester must take (§7).  Each passage is rendered once, into
+    its own section, so no part of the file is emitted twice.
+
+    Arguments:
+        text: The narrative file's text, or ``None`` when no empty-estate
+            narrative was loaded (the non-empty manifest branch).
+
+    Returns:
+        ``(limits_passage, actions_passage)``.  ``limits_passage`` is the whole
+        text when the file carries a single section; ``actions_passage`` is the
+        body of the second section without its own heading, or ``None`` when
+        the file has no second section.
+    """
+    if text is None:
+        return None, None
+    lines = text.splitlines()
+    split_index = _narrative_section_split(lines)
+    limits = "\n".join(lines[:split_index]).rstrip()
+    if split_index is None:
+        return limits, None
+    actions = "\n".join(lines[split_index + 1 :]).strip("\n")
+    return limits, actions or None
+
+
 def _render_cannot_conclude(
     manifest_repositories: Sequence[Mapping[str, Any]],
     registers: Sequence[Register],
     gaps: Sequence[Mapping[str, Any]],
-    narrative_no_connections: str | None,
-    narrative_conclusions: str | None,
+    narrative_limits: str | None,
 ) -> list[str]:
-    """Render section 6: the limits the gaps register and the registers set."""
+    """Render section 6: the limits the gaps register and the registers set.
+
+    ``narrative_limits`` is the section 6 passage of the empty-estate narrative
+    file, read only when the manifest records no repository, because neither
+    the registers nor the gaps register then holds a row a limit can be stated
+    from.
+    """
     lines: list[str] = ["## 6. What This Review Cannot Conclude", ""]
     if not manifest_repositories:
-        if narrative_no_connections is not None:
-            lines.append(narrative_no_connections.rstrip())
+        if narrative_limits is not None:
+            lines.append(narrative_limits.rstrip())
         else:
             lines.append(
                 "No repository was recorded in the manifest, so no conclusion "
@@ -4099,26 +4176,33 @@ def _render_cannot_conclude(
 def _render_conclusions(
     manifest_repositories: Sequence[Mapping[str, Any]],
     narrative_conclusions: str | None,
-    narrative_no_connections: str | None,
+    narrative_actions: str | None,
 ) -> list[str]:
-    """Render section 7: conclusions and recommended actions from the narrative."""
+    """Render section 7: conclusions and recommended actions from the narrative.
+
+    ``narrative_actions`` is the section 7 passage of the empty-estate narrative
+    file, read only when the manifest records no repository.
+    """
     lines: list[str] = ["## 7. Conclusions and Recommended Actions", ""]
     if manifest_repositories:
         text = narrative_conclusions if narrative_conclusions is not None else ""
         lines.append(text.rstrip())
     else:
-        if narrative_no_connections is not None:
+        if narrative_actions is not None:
             lines.append(
-                "With no repository discovered, the same narrative file that "
-                "fills §6 states the conclusions and the actions the requester "
-                "must take before any conclusion about the estate is possible:"
+                "With no repository discovered, "
+                "`review/narrative/no-connected-repositories.md` supplies the "
+                "limits stated in §6 and the conclusions and recommended "
+                "actions below:"
             )
             lines.append("")
-            lines.append(narrative_no_connections.rstrip())
+            lines.append(narrative_actions.rstrip())
         else:
             lines.append(
-                "No conclusion can be drawn and no action can be recommended "
-                "until a connected repository is discovered."
+                "No repository was discovered and the narrative file carries no "
+                "conclusions and actions passage: no conclusion can be drawn and "
+                "no action can be recommended until a connected repository is "
+                "discovered."
             )
     lines.append("")
     return lines
@@ -4186,9 +4270,10 @@ def _render_reproducing() -> list[str]:
             "`review/narrative/<team-slug>/<repository-slug>.md`, plus "
             "`review/narrative/cross-repository-conclusions.md`; when the "
             "manifest records no repository, "
-            "`review/narrative/no-connected-repositories.md` instead. Rendering "
-            "refuses with exit 3 and names the file to author when one is "
-            "missing.",
+            "`review/narrative/no-connected-repositories.md` instead, whose "
+            "first `###` section fills §6 and whose second fills §7, each "
+            "passage rendered once. Rendering refuses with exit 3 and names the "
+            "file to author when one is missing.",
             "- The landed corpus for the configuration-divergence and "
             "dependency-drift registers: a `corpus_path` that is missing removes "
             "that repository from the comparison and lowers the participating "
@@ -4250,6 +4335,9 @@ def render_review(
     )
     manifest_repositories = _manifest_repositories(manifest_view)
     narrative = _load_narratives(manifest_repositories, narrative_dir)
+    no_connections_limits, no_connections_actions = (
+        _split_empty_estate_narrative(narrative["no_connections"])
+    )
 
     registers = [
         derive_configuration_divergence(manifest_view, corpus_dir),
@@ -4353,15 +4441,14 @@ def render_review(
             manifest_repositories,
             registers,
             gaps,
-            narrative["no_connections"],
-            narrative["conclusions"],
+            no_connections_limits,
         )
     )
     lines.extend(
         _render_conclusions(
             manifest_repositories,
             narrative["conclusions"],
-            narrative["no_connections"],
+            no_connections_actions,
         )
     )
     lines.extend(_render_reproducing())
@@ -4647,11 +4734,14 @@ def _run(args: argparse.Namespace) -> int:
     except NarrativeMissing as exc:
         # Name the file as a reader of the repository sees it: workspace-relative
         # when it sits inside the workspace, unchanged otherwise.
+        display = exc.path
         try:
             relative = exc.path.resolve().relative_to(workspace_root.resolve())
         except (OSError, ValueError):
-            raise
-        raise NarrativeMissing(Path(relative.as_posix())) from exc
+            pass
+        else:
+            display = Path(relative.as_posix())
+        raise NarrativeMissing(display) from exc
     try:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(document, encoding="utf-8")
