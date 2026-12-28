@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import sys
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 
 # `tools/` carries no `__init__.py` and must not, so it is put on the path and
@@ -612,6 +613,157 @@ class TestSourceNormalisation(unittest.TestCase):
         )
         self.assertIsNone(
             collect_artefacts.normalised_digest("README.md", b"# Review\n")
+        )
+
+
+class TestExcerptRendering(unittest.TestCase):
+    """The locator-headed excerpt, and the cited line range it is cut around.
+
+    An excerpt carries a one-line locator header naming the repository, path
+    and revision, which is what keeps it from being mistaken for a verbatim
+    copy, and a body holding the passage the narrative cites -- the head of the
+    file when no range is cited -- bounded by the excerpt line and byte caps.
+    The header form, the body and the 295-byte digest below are the ones the
+    two-repository fixture pins for ``docs/handbook.md``, built here so the
+    test reads no corpus file.
+    """
+
+    # The four screened body lines of the fixture's docs/handbook.md excerpt,
+    # the cited range that covers them, and the digest the fixture manifest,
+    # filelist.tsv and ATT-0005 pin for the landed excerpt.
+    HANDBOOK_BODY = (
+        "## Order intake\n"
+        "\n"
+        "Orders arrive on the `orders` queue and are written to the "
+        "`orders` database.\n"
+        "Runtime settings live in `config/app.yaml`; `SMTP_HOST` comes from "
+        "the environment.\n"
+    )
+    HANDBOOK_REPOSITORY = "team-alpha/service-one"
+    HANDBOOK_PATH = "docs/handbook.md"
+    HANDBOOK_REVISION = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4"
+    HANDBOOK_EXCERPT_SIZE = 295
+    HANDBOOK_EXCERPT_DIGEST = (
+        "4d13f1cba8bcbe89e48b6df99d4f62e0c9e4875229aa6b66bd94c501deac0b8a"
+    )
+
+    def excerpt(
+        self, screened: bytes, cited_ranges: Sequence[tuple[int, int]] = ()
+    ) -> str:
+        """Return the excerpt the collector renders for the handbook path."""
+        return collect_artefacts._render_excerpt(
+            self.HANDBOOK_REPOSITORY,
+            self.HANDBOOK_PATH,
+            self.HANDBOOK_REVISION,
+            screened,
+            cited_ranges=cited_ranges,
+        )
+
+    def expected_header(self) -> str:
+        """Return the one-line locator header the handbook path renders."""
+        return (
+            "Excerpt: repository=team-alpha/service-one "
+            "path=docs/handbook.md "
+            f"revision={self.HANDBOOK_REVISION}"
+        )
+
+    def header(self, rendered: str) -> str:
+        """Return the locator header of a rendered excerpt."""
+        return rendered.partition("\n\n")[0]
+
+    def body(self, rendered: str) -> str:
+        """Return the lines a rendered excerpt keeps below its header."""
+        return rendered.partition("\n\n")[2]
+
+    def test_pinned_handbook_excerpt_digest_is_reproduced(self):
+        rendered = self.excerpt(
+            self.HANDBOOK_BODY.encode("utf-8"), cited_ranges=[(1, 4)]
+        )
+        encoded = rendered.encode("utf-8")
+        self.assertEqual(len(encoded), self.HANDBOOK_EXCERPT_SIZE)
+        self.assertEqual(
+            hashlib.sha256(encoded).hexdigest(),
+            self.HANDBOOK_EXCERPT_DIGEST,
+        )
+        self.assertEqual(self.header(rendered), self.expected_header())
+        self.assertEqual(self.body(rendered), self.HANDBOOK_BODY)
+
+    def test_distant_cited_range_is_cut_and_the_head_is_absent(self):
+        lines = [f"line {number:03d}" for number in range(1, 401)]
+        rendered = self.excerpt(
+            ("\n".join(lines) + "\n").encode("utf-8"),
+            cited_ranges=[(250, 252)],
+        )
+        self.assertEqual(self.header(rendered), self.expected_header())
+        self.assertEqual(
+            self.body(rendered), "line 250\nline 251\nline 252\n"
+        )
+        self.assertNotIn("line 001", rendered)
+
+    def test_head_is_cut_when_no_range_is_cited_or_it_lies_past_the_end(self):
+        lines = [f"line {number:03d}" for number in range(1, 301)]
+        screened = ("\n".join(lines) + "\n").encode("utf-8")
+        for cited_ranges in ((), [(400, 402)]):
+            with self.subTest(cited_ranges=cited_ranges):
+                rendered = self.excerpt(screened, cited_ranges=cited_ranges)
+                self.assertEqual(self.body(rendered).splitlines(), lines[:200])
+
+    def test_head_fallback_stops_at_the_byte_cap(self):
+        # 1000-byte lines cost 1001 bytes each with their newline, so 65 of
+        # them fit under the 65,536-byte cap and the 66th is dropped.
+        screened = ("\n".join(["x" * 1000] * 100) + "\n").encode("utf-8")
+        body = self.body(self.excerpt(screened))
+        self.assertEqual(len(body.splitlines()), 65)
+        self.assertLessEqual(len(body.encode("utf-8")), 65_536)
+
+    def test_citations_retain_the_line_ranges_they_name(self):
+        text = (
+            "The intake rule sits at "
+            "team-alpha/service-one:docs/handbook.md:12-20. The port is "
+            "pinned at `config/app.yaml:7`, and `docs/handbook.md:25` "
+            "records the runtime keys.\n"
+        )
+        self.assertEqual(
+            collect_artefacts._extract_citations(
+                text,
+                "team-alpha/service-one",
+                {"docs/handbook.md", "config/app.yaml"},
+                bare_paths_apply=True,
+            ),
+            {
+                "docs/handbook.md": [(12, 20), (25, 25)],
+                "config/app.yaml": [(7, 7)],
+            },
+        )
+
+    def test_bare_cited_path_with_no_locator_carries_no_range(self):
+        self.assertEqual(
+            collect_artefacts._extract_citations(
+                "The runtime keys are listed in `config/app.yaml`.\n",
+                "team-alpha/service-one",
+                {"config/app.yaml"},
+                bare_paths_apply=True,
+            ),
+            {"config/app.yaml": []},
+        )
+
+    def test_locator_split_reads_single_lines_and_reversed_ranges(self):
+        for citation, expected in (
+            ("docs/handbook.md:12", ("docs/handbook.md", (12, 12))),
+            ("docs/handbook.md:20-12", ("docs/handbook.md", (12, 20))),
+            ("docs/handbook.md", ("docs/handbook.md", None)),
+        ):
+            with self.subTest(citation=citation):
+                self.assertEqual(
+                    collect_artefacts._split_locator(citation), expected
+                )
+
+    def test_locator_with_an_unusable_digit_run_is_not_a_range(self):
+        # A digit run longer than the interpreter can parse as an integer is
+        # left on the path rather than raising, so it cannot match a cited path.
+        citation = "docs/handbook.md:" + "9" * 5_000
+        self.assertEqual(
+            collect_artefacts._split_locator(citation), (citation, None)
         )
 
 

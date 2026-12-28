@@ -2154,35 +2154,52 @@ def _render_excerpt(
     path: str,
     revision: str | None,
     screened: bytes,
-    redaction_count: int,
+    cited_ranges: Sequence[tuple[int, int]] = (),
 ) -> str:
     """Return a locator-headed excerpt of already-screened bytes.
 
     An excerpt lives only under ``excerpts/`` and never under ``files/``: it
-    carries a header naming the repository, path, revision and line range, so a
+    carries a one-line header naming the repository, path and revision, so a
     reader cannot mistake it for a verbatim copy.  The bytes it is cut from have
     already passed the redaction gate.
+
+    Arguments:
+        repository_id: ``<team-slug>/<repository-slug>`` the bytes came from.
+        path: Repository-relative path of the excerpted file.
+        revision: The commit the bytes were read at, or ``None``.
+        screened: The redacted content the excerpt is cut from.
+        cited_ranges: The ``(start, end)`` line ranges the narrative cites for
+            this path.  The excerpt starts at the earliest cited line and runs
+            to the latest, clamped to the file's lines and bounded by the
+            excerpt caps below; an empty sequence, or a first cited line past
+            the end of the file, cuts from the head instead.
+
+    Returns:
+        The header line, a blank line, the kept lines and a single trailing
+        newline, with at most ``_EXCERPT_MAX_LINES`` lines and
+        ``_EXCERPT_MAX_BYTES`` bytes of kept lines.
     """
     text = screened.decode("utf-8", errors="replace")
     lines = text.splitlines()
+    window = lines
+    if cited_ranges:
+        earliest = max(min(start for start, _ in cited_ranges), 1)
+        latest = max(end for _, end in cited_ranges)
+        if earliest <= len(lines) and latest >= earliest:
+            window = lines[earliest - 1 : min(latest, len(lines))]
     kept: list[str] = []
     used = 0
-    for line in lines[:_EXCERPT_MAX_LINES]:
+    for line in window[:_EXCERPT_MAX_LINES]:
         cost = len(line.encode("utf-8")) + 1
         if kept and used + cost > _EXCERPT_MAX_BYTES:
             break
         kept.append(line)
         used += cost
-    header = [
-        "# Excerpt of a peer artefact, reproduced for an internal review only.",
-        f"repository_id: {repository_id}",
-        f"path: {path}",
-        f"revision: {revision or 'unknown'}",
-        f"lines: 1-{len(kept)} of {len(lines)}",
-        f"redactions: {redaction_count}",
-        "",
-    ]
-    return "\n".join(header + kept) + "\n"
+    header = (
+        f"Excerpt: repository={repository_id} path={path} "
+        f"revision={revision or 'unknown'}"
+    )
+    return "\n".join([header, "", *kept]) + "\n"
 
 
 def _land_single(
@@ -2193,6 +2210,7 @@ def _land_single(
     repository_id: str,
     cited: bool,
     context: RunContext,
+    cited_ranges: Sequence[tuple[int, int]] = (),
 ) -> LandingReport:
     """Screen and land one enumerated artefact, filling its record in place.
 
@@ -2209,6 +2227,8 @@ def _land_single(
         repository_id: ``<team-slug>/<repository-slug>``.
         cited: Whether an authored narrative cites this path.
         context: Roots, ceilings and ledgers of the run.
+        cited_ranges: The line ranges the narrative cites for this path, which
+            an excerpt is cut around.  Empty when no range is cited.
 
     Returns:
         The findings, any terminal landing outcome for the attempts log, and the
@@ -2318,7 +2338,7 @@ def _land_single(
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
             _render_excerpt(
-                repository_id, path, snapshot.revision, screened, len(report.findings)
+                repository_id, path, snapshot.revision, screened, cited_ranges
             ),
             encoding="utf-8",
         )
@@ -2871,11 +2891,13 @@ def _collect_repository(
                 for entry in ladder.entries
                 if classify_artefact(entry.path)
                 in ("configuration", "project_document")
-            } | set(citations)
+            } | set(citations.narratives)
             snapshot.configure_sparse_checkout(read_paths)
             for entry in ladder.entries:
                 artefact = _new_artefact(
-                    repository_id, entry.path, citations.get(entry.path, [])
+                    repository_id,
+                    entry.path,
+                    citations.narratives.get(entry.path, []),
                 )
                 if entry.entry_type == "submodule":
                     artefact.update(
@@ -2939,6 +2961,7 @@ def _collect_repository(
                     repository_id=repository_id,
                     cited=bool(artefact["citation"]),
                     context=context,
+                    cited_ranges=citations.ranges.get(entry.path, ()),
                 )
                 artefacts.append(artefact)
                 for finding in report.findings:
@@ -3016,16 +3039,37 @@ _REPO_CITATION_RE = re.compile(
     r":(?P<path>[^\s`'\"()\[\]{}<>,;]+)"
 )
 _BACKTICK_SPAN_RE = re.compile(r"`([^`\n]+)`")
-_LOCATOR_SUFFIX_RE = re.compile(r":\d+(?:-\d+)?$")
+_LOCATOR_SUFFIX_RE = re.compile(r":(?P<start>\d+)(?:-(?P<end>\d+))?$")
 
 
-def _strip_locator_suffix(text: str) -> str:
-    """Drop a trailing ``:line`` or ``:line-range`` locator from a citation.
+def _split_locator(text: str) -> tuple[str, tuple[int, int] | None]:
+    """Split a trailing ``:line`` or ``:line-range`` locator off a citation.
 
     Trailing sentence punctuation is removed first, because prose writes
     ``team/repo:path:12-20.`` as often as it writes the bare locator.
+
+    Arguments:
+        text: The citation or backticked span as the narrative writes it.
+
+    Returns:
+        The path part and, when a locator suffix is present, the line range it
+        names: ``:12`` is ``(12, 12)`` and a reversed range is normalised to
+        ``(low, high)``.  The range is ``None`` for a citation with no locator,
+        including one whose digit run is too long to be a line number.
     """
-    return _LOCATOR_SUFFIX_RE.sub("", text.strip().rstrip(".,;:"))
+    candidate = text.strip().rstrip(".,;:")
+    match = _LOCATOR_SUFFIX_RE.search(candidate)
+    if match is None:
+        return candidate, None
+    try:
+        start = int(match.group("start"))
+        end = int(match.group("end")) if match.group("end") is not None else start
+    except ValueError:
+        # A digit run above the interpreter's integer-string limit is not a
+        # line number; leave it on the path so it cannot match a cited path.
+        return candidate, None
+    low, high = (start, end) if start <= end else (end, start)
+    return candidate[: match.start()], (low, high)
 
 
 def _extract_citations(
@@ -3034,29 +3078,53 @@ def _extract_citations(
     known_paths: set[str],
     *,
     bare_paths_apply: bool,
-) -> set[str]:
-    """Return the repository paths one narrative file cites.
+) -> dict[str, list[tuple[int, int]]]:
+    """Return the repository paths one narrative file cites, with line ranges.
 
     Two citation forms are recognised: ``repository:path:line-range`` anywhere
     in the text, and — in the repository's own chapter file, where a bare path
     is unambiguous — a repository-relative path inside backticks.  A path that
     is not in ``known_paths`` is not a citation.
+
+    Returns:
+        ``{path: [(start, end), ...]}``: the unique line ranges cited for the
+        path, in order of appearance, or an empty list where the path is cited
+        with no locator.
     """
-    found: set[str] = set()
+    found: dict[str, list[tuple[int, int]]] = {}
+
+    def record(candidate: str, locator: tuple[int, int] | None) -> None:
+        if candidate not in known_paths:
+            return
+        ranges = found.setdefault(candidate, [])
+        if locator is not None and locator not in ranges:
+            ranges.append(locator)
+
     for match in _REPO_CITATION_RE.finditer(text):
         if match.group("repo") != repository_id:
             continue
-        candidate = _strip_locator_suffix(match.group("path"))
-        if candidate in known_paths:
-            found.add(candidate)
+        record(*_split_locator(match.group("path")))
     if bare_paths_apply:
         for match in _BACKTICK_SPAN_RE.finditer(text):
-            candidate = _strip_locator_suffix(match.group(1))
+            candidate, locator = _split_locator(match.group(1))
             if candidate.startswith("./"):
                 candidate = candidate[2:]
-            if candidate in known_paths:
-                found.add(candidate)
+            record(candidate, locator)
     return found
+
+
+@dataclass
+class CitationIndex:
+    """What one repository's narratives cite: the files and the line ranges.
+
+    Attributes:
+        narratives: ``{path: [narrative file, ...]}``, each list sorted.
+        ranges: ``{path: [(start, end), ...]}`` for every cited path that
+            carries at least one locator, each list sorted.
+    """
+
+    narratives: dict[str, list[str]]
+    ranges: dict[str, list[tuple[int, int]]]
 
 
 def citations_for_repository(
@@ -3064,8 +3132,8 @@ def citations_for_repository(
     known_paths: set[str],
     narrative_root: Path,
     workspace_root: Path,
-) -> dict[str, list[str]]:
-    """Map each cited path of one repository to the narrative files citing it.
+) -> CitationIndex:
+    """Map each cited path of one repository to the narratives and the ranges.
 
     Arguments:
         repository_id: ``<team-slug>/<repository-slug>``.
@@ -3074,10 +3142,14 @@ def citations_for_repository(
         workspace_root: Root that citation paths are rendered relative to.
 
     Returns:
-        ``{path: [narrative file, ...]}`` with the files sorted.  A repository
-        with no narrative file simply has no citations; that is not an error.
+        The :class:`CitationIndex` of the repository: ``narratives`` maps each
+        cited path to the sorted narrative files citing it, and ``ranges`` maps
+        each path cited with a locator to the sorted unique line ranges cited
+        for it.  A repository with no narrative file simply has no citations;
+        that is not an error.
     """
-    citations: dict[str, list[str]] = {}
+    narratives: dict[str, list[str]] = {}
+    ranges: dict[str, list[tuple[int, int]]] = {}
     team, _, repository = repository_id.partition("/")
     sources: list[tuple[Path, bool]] = []
     per_repository = narrative_root / team / f"{repository}.md"
@@ -3095,11 +3167,21 @@ def citations_for_repository(
         cited = _extract_citations(
             text, repository_id, known_paths, bare_paths_apply=bare_paths_apply
         )
-        for path in cited:
-            files = citations.setdefault(path, [])
+        for path, locators in cited.items():
+            files = narratives.setdefault(path, [])
             if display not in files:
                 files.append(display)
-    return {path: sorted(files) for path, files in citations.items()}
+            seen = ranges.setdefault(path, [])
+            for locator in locators:
+                if locator not in seen:
+                    seen.append(locator)
+    cited_ranges = {
+        path: sorted(found) for path, found in ranges.items() if found
+    }
+    return CitationIndex(
+        narratives={path: sorted(files) for path, files in narratives.items()},
+        ranges=cited_ranges,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -3229,7 +3311,7 @@ def _reevaluate_landing(args: argparse.Namespace, context: RunContext) -> int:
         citations_changed = False
         for artefact in artefacts:
             path = str(artefact["path"])
-            fresh = sorted(citations.get(path, []))
+            fresh = list(citations.narratives.get(path, []))
             if list(artefact.get("citation") or []) != fresh:
                 artefact["citation"] = fresh
                 citations_changed = True
@@ -3279,6 +3361,7 @@ def _reevaluate_landing(args: argparse.Namespace, context: RunContext) -> int:
                     repository_id=repository_id,
                     cited=True,
                     context=context,
+                    cited_ranges=citations.ranges.get(path, ()),
                 )
                 for finding in report.findings:
                     new_redactions.append(finding.as_record(repository_id, path))
