@@ -1,0 +1,14 @@
+rung	command_shape	exit_status	outcome	detail	attempted_at
+R1	git -C <workspace> rev-parse --is-inside-work-tree	0	success	workspace is a git checkout: True	2026-12-28T07:40:32Z
+R1	git -C <workspace> remote -v	0	success	1 remote(s) configured on the workspace checkout	2026-12-28T07:40:32Z
+R1	git -C <workspace> remote -v [origin]	0	absent	excluded as this workspace's own repository: shares HEAD commit cf5f6874dae0 with the workspace checkout	2026-12-28T07:40:32Z
+R1	git -C <workspace> config --get-regexp '^url\.'	1	absent	no url.<base>.insteadOf rewrites configured	2026-12-28T07:40:32Z
+R1	git -C <workspace> submodule status	0	absent	0 submodule(s) recorded in the workspace checkout	2026-12-28T07:40:32Z
+R1	read <workspace>/.gitmodules	0	absent	.gitmodules absent	2026-12-28T07:40:32Z
+R1	bounded walk of <workspace> depth=3 for nested git checkouts	0	absent	0 nested git checkout(s) found inside the workspace	2026-12-28T07:40:32Z
+R2	bounded walk of <workspace> depth=3 for declared-relationship files	0	success	1 declared-relationship file(s) selected	2026-12-28T07:40:32Z
+R2	reference scan of 1 declared-relationship file(s) (markdown-masked python scan)	0	absent	0 repository reference(s) found	2026-12-28T07:40:32Z
+R3	findmnt -rno TARGET,FSTYPE	0	absent	21 mount targets listed; 15 pseudo filesystems dropped; 3 temp/engine/system roots excluded; 3 non-directory targets; 0 admissible local roots	2026-12-28T07:40:32Z
+R3	scan of environment variable names for checkout-shaped names (values not recorded)	0	absent	0 checkout-shaped environment variable name(s)	2026-12-28T07:40:32Z
+R4	bounded search of <workspace> depth=3 for export archives	0	absent	0 export archive(s) in the workspace	2026-12-28T07:40:32Z
+R5	scan of environment variable names for credential-shaped names (values never read)	0	no_credential	no credential-shaped environment variable name present	2026-12-28T07:40:32Z

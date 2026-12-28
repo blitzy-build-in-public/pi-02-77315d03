@@ -1,0 +1,46 @@
+{
+  "as_of": "2026-12-28T07:40:32Z",
+  "rungs": [
+    {
+      "rung": "R1",
+      "command_shape": "git -C <workspace> rev-parse --is-inside-work-tree; git -C <workspace> remote -v; git -C <workspace> config --get-regexp '^url\\.'; git -C <workspace> submodule status; .gitmodules; bounded walk depth=3 for nested checkouts",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "workspace checkout=True; 1 own-repository remote(s) excluded; 0 peer remote(s) admitted; 0 submodule(s); 0 nested checkout(s)"
+    },
+    {
+      "rung": "R2",
+      "command_shape": "bounded walk depth=3 over declared-relationship files; reference scan for git@host:, ssh://, https?://<host>/<path>.git and repository: <org>/<repo>",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "1 declared-relationship file(s) scanned using markdown-masked python scan; 0 reference(s); 0 candidate(s) admitted"
+    },
+    {
+      "rung": "R3",
+      "command_shape": "findmnt -rno TARGET,FSTYPE; bounded listing of each admissible local mount root depth=3; scan of environment variable names for checkout-shaped names",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "0 admissible local mount root(s); 0 checkout(s) under them; 0 checkout-shaped environment variable name(s); 0 candidate(s) admitted"
+    },
+    {
+      "rung": "R4",
+      "command_shape": "bounded search depth=3 of <workspace> and admissible local mount roots for .bundle, .tar.gz, .tgz, .zip",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "0 export archive(s) in the workspace; 0 admissible local mount root(s) searched; 0 candidate(s) admitted; nothing extracted at discovery"
+    },
+    {
+      "rung": "R5",
+      "command_shape": "scan of environment variable names for credential-shaped names; single read-only GET to the named host's repository listing endpoint",
+      "outcome": "no_credential",
+      "candidates_found": 0,
+      "detail": "no credential-shaped environment variable name present; no host contacted"
+    }
+  ],
+  "candidates": [],
+  "credential_scope": {
+    "present": false,
+    "variable_names": [],
+    "claimed_scope": "none"
+  }
+}
