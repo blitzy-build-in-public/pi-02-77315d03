@@ -1,0 +1,10 @@
+attempt_id	repository_id	resource	rung	method	interface	credential_source	outcome	bytes	detail	attempted_at
+ATT-0001	team-alpha/service-one	repository	L2	clone	git-upload-pack	none	success	0	depth-1 blobless sparse clone pinned to a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4	2025-01-15T00:00:00Z
+ATT-0002	team-alpha/service-one	project_document	L2	clone	git-upload-pack	none	success	1263	README.md, LICENSE, CODEOWNERS landed verbatim	2025-01-15T00:00:00Z
+ATT-0003	team-alpha/service-one	configuration	L2	clone	git-upload-pack	none	success	469	config/app.yaml, requirements.txt, package.json landed verbatim	2025-01-15T00:00:00Z
+ATT-0004	team-alpha/service-one	source	L2	clone	git-upload-pack	none	success	304	src/handler.py, src/shared_util.py landed verbatim	2025-01-15T00:00:00Z
+ATT-0005	team-alpha/service-one	docs/handbook.md	L2	clone	git-upload-pack	none	oversize	295	project_document above the 256 KiB ceiling; excerpt landed at corpus/team-alpha/service-one/excerpts/docs/handbook.md	2025-01-15T00:00:00Z
+ATT-0006	team-beta/service-two	repository	L2	clone	git-upload-pack	none	success	0	depth-1 blobless sparse clone pinned to c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6	2025-01-15T00:00:00Z
+ATT-0007	team-beta/service-two	project_document	L2	clone	git-upload-pack	none	success	146	README.md landed verbatim	2025-01-15T00:00:00Z
+ATT-0008	team-beta/service-two	configuration	L2	clone	git-upload-pack	none	success	466	config/app.yaml, requirements.txt, package.json landed verbatim	2025-01-15T00:00:00Z
+ATT-0009	team-beta/service-two	source	L2	clone	git-upload-pack	none	success	284	src/handler.py, src/shared_util.py landed verbatim	2025-01-15T00:00:00Z

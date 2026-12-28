@@ -1,0 +1,40 @@
+{
+  "repository_id": "team-beta/service-two",
+  "repository_name": "service-two",
+  "owning_team": "team-beta",
+  "remote_location": "https://git.example.test/acme/service-two.git",
+  "connection_evidence": [
+    "configured git remote origin https://git.example.test/acme/service-two.git"
+  ],
+  "discovery_rung": "R1",
+  "access_route": "clone",
+  "revision": "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6",
+  "tree_oid": "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607",
+  "archived": false,
+  "fork": false,
+  "read_only": true,
+  "write_permitted": false,
+  "licence_files": [],
+  "retrieved_at": "2025-01-15T00:00:00Z",
+  "tool_versions": {
+    "git": "2.43.0",
+    "python": "3.12.3",
+    "rg": "14.1.0",
+    "tar": "1.35",
+    "sha256sum": "9.4"
+  },
+  "counts": {
+    "files_total": 6,
+    "files_by_class": {
+      "source": 2,
+      "project_document": 1,
+      "configuration": 3,
+      "binary": 0,
+      "other": 0
+    },
+    "artefacts_landed": 6,
+    "excerpts": 0,
+    "redactions": 0,
+    "unparsed": 1
+  }
+}

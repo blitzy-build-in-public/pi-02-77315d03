@@ -387,6 +387,35 @@ _INTERNAL_SUFFIXES: tuple[str, ...] = (
     ".cluster.local",
 )
 
+# The same infrastructure zones appear with the marker as an inner label rather
+# than as the final suffix, as in `db.internal.acme` or `cache.corp.example`.
+# A dotted hostname whose non-final labels include one of these names is
+# internal infrastructure too, so it is labelled rather than printed.  `svc` is
+# deliberately absent: it is as often a service identifier as a zone.
+_INTERNAL_LABELS: frozenset[str] = frozenset(
+    {
+        "corp",
+        "internal",
+        "intranet",
+        "lan",
+        "local",
+        "localdomain",
+        "private",
+    }
+)
+
+
+def _has_internal_label(lowered: str) -> bool:
+    """Return whether a dotted hostname carries an internal marker label.
+
+    Arguments:
+        lowered: The lower-cased hostname token.
+    """
+    labels = lowered.split(".")
+    if len(labels) < 2:
+        return False
+    return any(label in _INTERNAL_LABELS for label in labels[:-1])
+
 # Single-label hostnames carry no suffix to prove they are internal, so a bare
 # token becomes a label only when it is the whole value (or a URL host) and
 # either carries a digit or hyphen, or is a well-known service name.  Scalar
@@ -503,6 +532,8 @@ def _is_internal_hostname(token: str, *, whole_value: bool) -> bool:
     if lowered.startswith("<") or lowered.startswith("internal:"):
         return False
     if any(lowered.endswith(suffix) for suffix in _INTERNAL_SUFFIXES):
+        return True
+    if _has_internal_label(lowered):
         return True
     if "." in token or not whole_value:
         return False

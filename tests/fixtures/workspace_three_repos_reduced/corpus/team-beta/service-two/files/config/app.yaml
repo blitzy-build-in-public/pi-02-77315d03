@@ -1,0 +1,27 @@
+defaults: &defaults
+  retries: 3
+  timeout: 30
+
+name: beta-service
+description: Team Beta billing service
+id: svc-beta-002
+url: https://beta.example.test/billing
+
+server:
+  port: 9090
+  extends: *defaults
+
+log:
+  level: info
+
+db:
+  host: db.internal.beta
+  name: orders
+
+queue:
+  host: db.internal.beta
+
+cache:
+  host: 10.10.0.6
+
+smtp_host: ${SMTP_HOST}

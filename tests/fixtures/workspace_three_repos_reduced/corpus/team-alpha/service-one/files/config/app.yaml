@@ -1,0 +1,27 @@
+defaults: &defaults
+  retries: 3
+  timeout: 30
+
+name: alpha-service
+description: Team Alpha order service
+id: svc-alpha-001
+url: https://alpha.example.test/orders
+
+server:
+  port: 8080
+  extends: *defaults
+
+log:
+  level: debug
+
+db:
+  host: db.internal.alpha
+  name: orders
+
+queue:
+  host: db.internal.alpha
+
+cache:
+  host: 10.0.0.5
+
+smtp_host: ${SMTP_HOST}
