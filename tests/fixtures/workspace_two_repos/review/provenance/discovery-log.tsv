@@ -1,0 +1,6 @@
+rung	command_shape	exit_status	outcome	detail	attempted_at
+R1	git remote -v; git config --get-regexp; git submodule status	0	success	two local git checkouts under the workspace declare configured remotes	2025-01-15T00:00:00Z
+R2	rg -n repository references across README, ownership files and CI definitions	0	absent	no declared-relationship files reference additional repositories	2025-01-15T00:00:00Z
+R3	findmnt -rno TARGET with a bounded listing of each local mount	0	absent	no local mount outside the workspace is readable	2025-01-15T00:00:00Z
+R4	bounded search for *.bundle, *.tar.gz, *.tgz and *.zip exports	0	absent	no team-supplied bundle or archive present	2025-01-15T00:00:00Z
+R5	GET host repository listing endpoint using a credential variable name only	0	no_credential	no credential variable present; listing not attempted	2025-01-15T00:00:00Z
