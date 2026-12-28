@@ -399,8 +399,14 @@ class Candidate:
     archived: bool = False
     fork: bool = False
 
-    def to_record(self, tool_versions: dict[str, str]) -> dict[str, Any]:
-        """Render the §0.7.2 repository record with its retrieval fields still null."""
+    def to_record(self) -> dict[str, Any]:
+        """Render the §0.7.2 repository record with its retrieval fields still null.
+
+        No retrieval has run at discovery time, so the object-typed fields
+        ``tool_versions`` and ``counts`` stay empty mappings rather than null: the
+        record's types are fixed by §0.7.2 and a consumer reading ``counts`` as a
+        mapping must never receive ``None``.
+        """
         return {
             "repository_id": self.repository_id,
             "repository_name": self.repository_name,
@@ -417,8 +423,8 @@ class Candidate:
             "write_permitted": False,
             "licence_files": [],
             "retrieved_at": None,
-            "tool_versions": dict(tool_versions),
-            "counts": None,
+            "tool_versions": {},
+            "counts": {},
         }
 
 
@@ -494,7 +500,6 @@ class Discovery:
         self.rungs = sorted(set(rungs))
         self.log_rows: list[LogRow] = []
         self.candidates: dict[str, Candidate] = {}
-        self.tool_versions = {"git": git_version(), "python": python_version()}
         self.credential_scope: dict[str, Any] = {
             "present": False,
             "variable_names": [],
@@ -522,7 +527,7 @@ class Discovery:
             "as_of": utc_now(),
             "rungs": [result.to_record() for result in results],
             "candidates": [
-                self.candidates[key].to_record(self.tool_versions)
+                self.candidates[key].to_record()
                 for key in sorted(self.candidates)
             ],
             "credential_scope": self.credential_scope,
