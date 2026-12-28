@@ -524,6 +524,12 @@ def _is_project_document(parts: Sequence[str], name: str, suffix: str) -> bool:
     """Return whether a path is a project document (classification order 1)."""
     if suffix in _PROJECT_DOCUMENT_EXTENSIONS:
         return True
+    # A known binary suffix is not a project document even directly under
+    # `docs/`: a non-text document there is recorded with class `binary` and
+    # listed without being collected, which the docs/ path rule would make
+    # unreachable by claiming it first.
+    if suffix in _BINARY_EXTENSIONS:
+        return False
     if any(part.lower() in _DOCUMENTATION_DIRECTORIES for part in parts[:-1]):
         return True
     return any(pattern.search(name) for pattern in _PROJECT_DOCUMENT_PATTERNS)
@@ -560,7 +566,8 @@ def classify_artefact(path: str, head: bytes | None = None) -> str:
 
     Precedence is fixed so two callers cannot classify one path differently:
     ``project_document`` (known document names, anything under ``docs/``, and
-    the ``.md``/``.markdown``/``.rst``/``.adoc`` extensions), then
+    the ``.md``/``.markdown``/``.rst``/``.adoc`` extensions, none of them for a
+    known binary suffix), then
     ``configuration`` (path and filename patterns, build files and lock files),
     then ``source`` (the source-extension list), then ``binary`` (a NUL byte in
     the first 8 KiB of content, or a known archive, image, font, media, office

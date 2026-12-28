@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Behavioural tests for artefact classification and the landing gate.
+
+``tools/collect_artefacts.py`` fixes two tables that no two callers may read
+differently: the classification precedence (``project_document``,
+``configuration``, ``source``, ``binary``, ``other`` -- first match wins) and
+the landing gate that turns a class, a size and a citation into ``verbatim``,
+``excerpt``, ``filelist_only`` or ``not_retrieved``.  Every row of both tables
+is exercised here against the outcome the review's data model mandates: the
+class string, the landing value and the reason token carried in ``notes``.
+
+The tests are pure: they call the module's importable functions with paths and
+sizes built in memory, read nothing from ``corpus/`` or ``review/`` and write
+nothing to disk.
+
+Run with ``python3 -m unittest discover -s tests`` from the repository root.
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+# `tools/` carries no `__init__.py` and must not, so it is put on the path and
+# the two modules are imported by their bare names.
+TOOLS_DIR = Path(__file__).resolve().parents[1] / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import collect_artefacts  # noqa: E402  (the path bootstrap above must run first)
+import redact  # noqa: E402
+
+SCREENING_CEILING = redact.SCREENING_CEILING_BYTES
+GENERAL_CEILING = collect_artefacts.DEFAULT_MAX_FILE_BYTES
+LOCKFILE_CEILING = collect_artefacts.DEFAULT_MAX_LOCKFILE_BYTES
+
+# Length of content prefix the classifier sniffs for a NUL byte.
+_SNIFF_WINDOW = 8192
+
+
+class TestClassificationPrecedence(unittest.TestCase):
+    """Classification order 1 to 5, first match wins, one path per method."""
+
+    def classify(self, path: str, head: bytes | None = None) -> str:
+        """Return the artefact class the collector assigns to ``path``."""
+        return collect_artefacts.classify_artefact(path, head)
+
+    # -- order 1: project_document -----------------------------------------
+
+    def test_root_readme_md_is_project_document(self):
+        self.assertEqual(self.classify("README.md"), "project_document")
+
+    def test_docs_readme_md_is_project_document(self):
+        self.assertEqual(self.classify("docs/README.md"), "project_document")
+
+    def test_docs_makefile_is_project_document_not_configuration(self):
+        self.assertEqual(self.classify("docs/Makefile"), "project_document")
+
+    def test_docs_main_py_is_project_document_not_source(self):
+        self.assertEqual(self.classify("docs/main.py"), "project_document")
+
+    def test_readme_py_is_project_document_not_source(self):
+        self.assertEqual(self.classify("README.py"), "project_document")
+
+    def test_licence_file_is_project_document(self):
+        self.assertEqual(self.classify("LICENSE"), "project_document")
+
+    def test_notice_file_is_project_document(self):
+        self.assertEqual(self.classify("NOTICE"), "project_document")
+
+    def test_owners_file_is_project_document(self):
+        self.assertEqual(self.classify("OWNERS"), "project_document")
+
+    def test_codeowners_file_is_project_document(self):
+        self.assertEqual(self.classify("CODEOWNERS"), "project_document")
+
+    def test_markdown_with_nul_bytes_stays_project_document(self):
+        self.assertEqual(
+            self.classify("docs/notes.md", b"notes\x00still a document"),
+            "project_document",
+        )
+
+    # -- order 2: configuration, none of which is source -------------------
+
+    def test_makefile_is_configuration(self):
+        self.assertEqual(self.classify("Makefile"), "configuration")
+
+    def test_build_gradle_is_configuration(self):
+        self.assertEqual(self.classify("build.gradle"), "configuration")
+
+    def test_settings_gradle_is_configuration(self):
+        self.assertEqual(self.classify("settings.gradle"), "configuration")
+
+    def test_github_workflows_ci_yml_is_configuration(self):
+        self.assertEqual(
+            self.classify(".github/workflows/ci.yml"), "configuration"
+        )
+
+    def test_github_workflows_build_sh_is_configuration_not_source(self):
+        self.assertEqual(
+            self.classify(".github/workflows/build.sh"), "configuration"
+        )
+
+    def test_dockerfile_is_configuration(self):
+        self.assertEqual(self.classify("Dockerfile"), "configuration")
+
+    def test_dot_env_is_configuration(self):
+        self.assertEqual(self.classify(".env"), "configuration")
+
+    def test_dot_env_example_is_configuration(self):
+        self.assertEqual(self.classify(".env.example"), "configuration")
+
+    def test_pyproject_toml_is_configuration(self):
+        self.assertEqual(self.classify("pyproject.toml"), "configuration")
+
+    def test_config_app_yaml_is_configuration(self):
+        self.assertEqual(self.classify("config/app.yaml"), "configuration")
+
+    def test_config_app_yml_is_configuration(self):
+        self.assertEqual(self.classify("config/app.yml"), "configuration")
+
+    def test_requirements_dev_txt_is_configuration(self):
+        self.assertEqual(
+            self.classify("requirements-dev.txt"), "configuration"
+        )
+
+    def test_package_lock_json_is_configuration(self):
+        self.assertEqual(
+            self.classify("package-lock.json"), "configuration"
+        )
+
+    def test_go_sum_is_configuration(self):
+        self.assertEqual(self.classify("go.sum"), "configuration")
+
+    def test_dot_editorconfig_is_configuration(self):
+        self.assertEqual(self.classify(".editorconfig"), "configuration")
+
+    # -- order 3: source ---------------------------------------------------
+
+    def test_main_py_is_source(self):
+        self.assertEqual(self.classify("main.py"), "source")
+
+    def test_app_ts_is_source(self):
+        self.assertEqual(self.classify("app.ts"), "source")
+
+    def test_component_tsx_is_source(self):
+        self.assertEqual(self.classify("component.tsx"), "source")
+
+    def test_service_go_is_source(self):
+        self.assertEqual(self.classify("service.go"), "source")
+
+    def test_main_java_is_source(self):
+        self.assertEqual(self.classify("Main.java"), "source")
+
+    def test_script_sh_is_source(self):
+        self.assertEqual(self.classify("script.sh"), "source")
+
+    def test_query_sql_is_source(self):
+        self.assertEqual(self.classify("query.sql"), "source")
+
+    def test_schema_proto_is_source(self):
+        self.assertEqual(self.classify("schema.proto"), "source")
+
+    def test_lib_rs_is_source(self):
+        self.assertEqual(self.classify("lib.rs"), "source")
+
+    # -- order 4: binary ---------------------------------------------------
+
+    def test_nul_byte_makes_unclassified_path_binary(self):
+        self.assertEqual(
+            self.classify("data/sample.dat", b"\x00unreadable"), "binary"
+        )
+
+    def test_nul_byte_at_end_of_sniff_window_is_binary(self):
+        head = b"a" * (_SNIFF_WINDOW - 1) + b"\x00"
+        self.assertEqual(self.classify("data/sample.dat", head), "binary")
+
+    def test_nul_byte_past_sniff_window_is_not_binary(self):
+        head = b"a" * _SNIFF_WINDOW + b"\x00"
+        self.assertEqual(self.classify("data/sample.dat", head), "other")
+
+    def test_assets_logo_png_is_binary(self):
+        self.assertEqual(self.classify("assets/logo.png"), "binary")
+
+    def test_docs_spec_pdf_is_binary(self):
+        # A known binary suffix is not a project document even under `docs/`:
+        # a non-text document there is listed with class `binary` and never
+        # landed, so the docs/ path rule must not claim it first.
+        self.assertEqual(self.classify("docs/spec.pdf"), "binary")
+
+    def test_bundle_tar_gz_is_binary(self):
+        self.assertEqual(self.classify("bundle.tar.gz"), "binary")
+
+    # -- order 5: other ----------------------------------------------------
+
+    def test_notes_xyz_is_other(self):
+        self.assertEqual(self.classify("notes.xyz"), "other")
+
+    def test_data_sample_dat_without_nul_is_other(self):
+        self.assertEqual(
+            self.classify("data/sample.dat", b"plain text"), "other"
+        )
+
+    def test_fixture_jsonl_is_other(self):
+        self.assertEqual(self.classify("fixture.jsonl"), "other")
+
+    # -- the lock-file ceiling selector ------------------------------------
+
+    def test_lockfile_or_dependency_manifest_is_true_for_lockfiles(self):
+        for path in (
+            "package-lock.json",
+            "poetry.lock",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "go.sum",
+            "Cargo.lock",
+            "requirements.txt",
+            "package.json",
+            "pyproject.toml",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(
+                    collect_artefacts.is_lockfile_or_dependency_manifest(path)
+                )
+
+    def test_lockfile_or_dependency_manifest_is_false_otherwise(self):
+        for path in ("config/app.yaml", "src/main.py"):
+            with self.subTest(path=path):
+                self.assertFalse(
+                    collect_artefacts.is_lockfile_or_dependency_manifest(path)
+                )
+
+
+class TestLandingGate(unittest.TestCase):
+    """The landing gate, one method per row, with the reason each row carries."""
+
+    def decide(
+        self,
+        artefact_class: str,
+        size_bytes: int | None,
+        cited: bool,
+        path: str,
+        *,
+        readable: bool = True,
+    ) -> tuple[str, str | None]:
+        """Return ``(landing, reason)`` the gate gives one artefact."""
+        return collect_artefacts.decide_landing(
+            artefact_class,
+            size_bytes,
+            cited,
+            max_file_bytes=GENERAL_CEILING,
+            max_lockfile_bytes=LOCKFILE_CEILING,
+            readable=readable,
+            path=path,
+        )
+
+    def test_ceilings_match_the_peer_material_boundary(self):
+        self.assertEqual(GENERAL_CEILING, 262_144)
+        self.assertEqual(LOCKFILE_CEILING, 1_048_576)
+        self.assertEqual(SCREENING_CEILING, 1_048_576)
+
+    # -- row 1: binary is never landed, whatever its size ------------------
+
+    def test_binary_small_is_filelist_only_reason_binary(self):
+        self.assertEqual(
+            self.decide("binary", 10, False, "assets/logo.png"),
+            ("filelist_only", "binary"),
+        )
+
+    def test_binary_above_screening_ceiling_stays_filelist_only(self):
+        self.assertEqual(
+            self.decide(
+                "binary", SCREENING_CEILING + 1, True, "assets/logo.png"
+            ),
+            ("filelist_only", "binary"),
+        )
+
+    # -- row 2: above the screening ceiling nothing is landed --------------
+
+    def test_configuration_above_screening_ceiling_is_not_retrieved(self):
+        self.assertEqual(
+            self.decide(
+                "configuration", SCREENING_CEILING + 1, False, "config/app.yaml"
+            ),
+            ("not_retrieved", "exceeds_screening_ceiling"),
+        )
+
+    def test_project_document_above_screening_ceiling_is_not_retrieved(self):
+        self.assertEqual(
+            self.decide(
+                "project_document",
+                SCREENING_CEILING + 1,
+                True,
+                "docs/handbook.md",
+            ),
+            ("not_retrieved", "exceeds_screening_ceiling"),
+        )
+
+    def test_source_above_screening_ceiling_is_not_retrieved(self):
+        self.assertEqual(
+            self.decide(
+                "source", SCREENING_CEILING + 1, True, "src/main.py"
+            ),
+            ("not_retrieved", "exceeds_screening_ceiling"),
+        )
+
+    def test_cited_oversize_document_above_screening_ceiling_is_refused(self):
+        # Citation does not rescue a file the gate cannot screen in full.
+        self.assertEqual(
+            self.decide(
+                "project_document",
+                4 * SCREENING_CEILING,
+                True,
+                "docs/handbook.md",
+            ),
+            ("not_retrieved", "exceeds_screening_ceiling"),
+        )
+
+    def test_lockfile_above_screening_ceiling_is_not_retrieved(self):
+        self.assertEqual(
+            self.decide(
+                "configuration",
+                SCREENING_CEILING + 1,
+                False,
+                "package-lock.json",
+            ),
+            ("not_retrieved", "exceeds_screening_ceiling"),
+        )
+
+    # -- row 3: configuration and documents within their ceiling -----------
+
+    def test_configuration_at_general_ceiling_is_verbatim(self):
+        self.assertEqual(
+            self.decide("configuration", GENERAL_CEILING, False, "config/app.yaml"),
+            ("verbatim", None),
+        )
+
+    def test_project_document_at_general_ceiling_is_verbatim(self):
+        self.assertEqual(
+            self.decide(
+                "project_document", GENERAL_CEILING, False, "docs/handbook.md"
+            ),
+            ("verbatim", None),
+        )
+
+    def test_lockfile_of_400_kib_is_verbatim_under_lockfile_ceiling(self):
+        self.assertEqual(
+            self.decide(
+                "configuration", 409_600, False, "package-lock.json"
+            ),
+            ("verbatim", None),
+        )
+
+    def test_project_document_of_400_kib_exceeds_the_general_ceiling(self):
+        self.assertEqual(
+            self.decide(
+                "project_document", 409_600, True, "docs/handbook.md"
+            ),
+            ("excerpt", "oversize"),
+        )
+
+    # -- row 4: above the ceiling and cited --------------------------------
+
+    def test_cited_project_document_over_ceiling_is_excerpt_oversize(self):
+        self.assertEqual(
+            self.decide(
+                "project_document",
+                GENERAL_CEILING + 1,
+                True,
+                "docs/handbook.md",
+            ),
+            ("excerpt", "oversize"),
+        )
+
+    def test_cited_configuration_over_ceiling_is_excerpt_oversize(self):
+        self.assertEqual(
+            self.decide(
+                "configuration", GENERAL_CEILING + 1, True, "config/app.yaml"
+            ),
+            ("excerpt", "oversize"),
+        )
+
+    # -- row 5: above the ceiling and not cited ----------------------------
+
+    def test_uncited_project_document_over_ceiling_is_filelist_only(self):
+        self.assertEqual(
+            self.decide(
+                "project_document",
+                GENERAL_CEILING + 1,
+                False,
+                "docs/handbook.md",
+            ),
+            ("filelist_only", "oversize"),
+        )
+
+    def test_uncited_configuration_over_ceiling_is_filelist_only(self):
+        self.assertEqual(
+            self.decide(
+                "configuration", GENERAL_CEILING + 1, False, "config/app.yaml"
+            ),
+            ("filelist_only", "oversize"),
+        )
+
+    # -- row 6 and row 7: source -------------------------------------------
+
+    def test_cited_source_within_ceiling_is_verbatim(self):
+        self.assertEqual(
+            self.decide("source", 10_240, True, "src/main.py"),
+            ("verbatim", None),
+        )
+
+    def test_cited_source_over_ceiling_is_filelist_only_oversize(self):
+        self.assertEqual(
+            self.decide("source", GENERAL_CEILING + 1, True, "src/main.py"),
+            ("filelist_only", "oversize"),
+        )
+
+    def test_uncited_source_within_ceiling_is_filelist_only_not_cited(self):
+        self.assertEqual(
+            self.decide("source", 10_240, False, "src/main.py"),
+            ("filelist_only", "not_cited"),
+        )
+
+    # -- row 8: content the screening pass could not read -------------------
+
+    def test_unreadable_content_is_not_retrieved_reason_unreadable(self):
+        self.assertEqual(
+            self.decide(
+                "configuration", 100, True, "config/app.yaml", readable=False
+            ),
+            ("not_retrieved", "unreadable"),
+        )
+
+    def test_unreadable_cited_document_is_not_retrieved_reason_unreadable(self):
+        self.assertEqual(
+            self.decide(
+                "project_document",
+                GENERAL_CEILING,
+                True,
+                "docs/handbook.md",
+                readable=False,
+            ),
+            ("not_retrieved", "unreadable"),
+        )
+
+    # -- the screening ceiling is inclusive --------------------------------
+
+    def test_lockfile_of_exactly_screening_ceiling_is_still_decided(self):
+        self.assertEqual(
+            self.decide(
+                "configuration", SCREENING_CEILING, False, "package-lock.json"
+            ),
+            ("verbatim", None),
+        )
+
+    def test_cited_document_of_exactly_screening_ceiling_is_excerpt(self):
+        self.assertEqual(
+            self.decide(
+                "project_document",
+                SCREENING_CEILING,
+                True,
+                "docs/handbook.md",
+            ),
+            ("excerpt", "oversize"),
+        )
+
+    # -- the class the boundary never admits -------------------------------
+
+    def test_other_class_is_never_landed(self):
+        self.assertEqual(
+            self.decide("other", 100, True, "notes.xyz"),
+            ("filelist_only", "not_cited"),
+        )
+
+    def test_unknown_class_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            collect_artefacts.decide_landing("nonsense", 100, False)
+
+
+if __name__ == "__main__":
+    unittest.main()
