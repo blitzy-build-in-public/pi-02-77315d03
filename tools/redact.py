@@ -57,7 +57,19 @@ or names where a secret lives instead of holding it -- a variable reference
 in SCREAMING_SNAKE_CASE, or a dotted config key path.  One syntax-complete
 assignment pattern covers the ``.env``, YAML, JSON, TOML, properties, INI and
 generic ``key = value`` / ``key: value`` forms, so classification by file
-extension is not needed to reach them.
+extension is not needed to reach them.  The assignment rule reads one line at
+a time and takes an unquoted token as a value, so its precision boundary is
+stated here: an unquoted value is redacted unless the token is cut or
+followed by a parenthesis, which is what a call, an index or the tail of an
+argument list in source code looks like --
+``credential_source=sanitise_field(credential_source, 120)``,
+``key=_artefact_sort_key)`` or ``token = os.environ.get(name)``.  A bare
+scalar that merely begins inside ``[`` or ``{``, or ends before ``]`` or
+``}``, is a flow-collection scalar and is redacted with its brackets kept.
+A token that ends in ``:`` and is followed by more text on the line is read
+as the key of a nested mapping rather than a value, so the value inside
+``secrets: {api_key: <value>}`` is redacted from its own key.  A quoted
+value keeps brackets too, because a password may legitimately contain them.
 
 Exit codes (CLI)
 ----------------
@@ -381,6 +393,32 @@ _WEBHOOK_TOKEN_RE: re.Pattern[str] = re.compile(
 # One pattern for every assignment shape in scope: .env, YAML, JSON, TOML,
 # properties, INI and plain "key = value" text.  The key and the separator are
 # outside the value group, so they survive verbatim.
+#
+# An unquoted value is a token that ends at whitespace, a clause separator or a
+# collection bracket, and the trailing lookahead requires what follows it to be
+# one of those: a token cut or followed by a parenthesis -- a call, an index or
+# the tail of an argument list in source code, as in
+# `credential_source=sanitise_field(credential_source, 120)`,
+# `key=_artefact_sort_key)` or `token = os.environ.get(name)` -- is refused.
+# A bracket outside the token is flow-collection syntax rather than part of
+# the value: the opener is consumed outside the value group so
+# `allowed_tokens: [<VALUE>, other]` keeps its `[`, and the token excludes
+# every bracket so `secrets: {api_key: <VALUE>}` and `API_TOKEN=<VALUE>]` end
+# at the bracket instead of swallowing it.  The quoted alternatives keep
+# brackets, because a password may legitimately contain them.
+#
+# Two token shapes would otherwise eat the syntax that follows them.  A token
+# ending in `:` that is followed by more text on the line is the key of a
+# nested assignment, not a value: refusing it keeps `secrets: {api_key:
+# <VALUE>}` matching from the inner key, where a match starting at the outer
+# key would consume that key and its separator and leave the value unscanned
+# -- the same reason a token may not be followed by optional blanks and then
+# `:`.  A token ending in `:` at end of line or before a comment is a value
+# and keeps matching, as in `DB_PASSWORD=<VALUE>:`.  And a token opening with
+# `*` straight after a collection opener is a YAML alias or a Python unpack,
+# as in `keywords = {**func.keywords, **keywords}`, not a credential literal.
+# The token is possessive: a refused token has no shorter split that would
+# pass, and without that the scan re-tries every length of a long token.
 _ASSIGNMENT_RE: re.Pattern[str] = re.compile(
     r"""
     (?<![\w.\-/])
@@ -391,7 +429,9 @@ _ASSIGNMENT_RE: re.Pattern[str] = re.compile(
     (?:
         "(?P<value_double>(?:[^"\\\r\n]|\\.)*)"
       | '(?P<value_single>(?:[^'\\\r\n]|\\.)*)'
-      | (?P<value_bare>[^\s,;#'"`\r\n]+)
+      | (?:[\[{][ \t]*(?!\*))?
+        (?P<value_bare>[^\s,;#'"`\r\n()\[\]{}]++)
+        (?:(?<!:)|(?=[ \t]*(?:$|\#)))(?=$|[\s,;#'"`\r\n\]}])(?![ \t]*:)
     )
     """,
     re.VERBOSE,

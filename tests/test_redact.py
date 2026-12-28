@@ -5,8 +5,8 @@ Every redaction rule in the module's rule set is exercised twice: a fixture
 that must match and be replaced by its ``[REDACTED:<rule-id>]`` placeholder,
 and a near miss that must be left byte-identical.  The filters that decide
 whether a matched value is a secret -- the Shannon-entropy floor, the
-allowlist, variable and identifier references, existing placeholders -- are
-covered the same way.
+allowlist, variable and identifier references, the parenthesis boundary of an
+unquoted value, existing placeholders -- are covered the same way.
 
 Secret-shaped fixtures are assembled at run time from fragments, so no
 committed file contains a secret-shaped literal.  Fragments a line-oriented
@@ -579,6 +579,113 @@ class TestAssignmentRule(RedactionTestCase):
             "assignment-secret",
         )
 
+    def test_flow_collection_scalar(self) -> None:
+        """A YAML flow-collection scalar is redacted, brackets kept."""
+        cases = (
+            (
+                _join("allowed_tokens: [", ASSIGNMENT_VALUE, ", other]\n"),
+                _join(
+                    "allowed_tokens: [[REDACTED:assignment-secret]",
+                    ", other]\n",
+                ),
+            ),
+            (
+                _join("secrets: {api_key: ", ASSIGNMENT_VALUE, "}\n"),
+                _join(
+                    "secrets: {api_key: ",
+                    "[REDACTED:assignment-secret]}\n",
+                ),
+            ),
+            (
+                _join(
+                    "environment: {DB_PASSWORD: ", ASSIGNMENT_VALUE,
+                    ", DB_USER: app}\n",
+                ),
+                _join(
+                    "environment: {DB_PASSWORD: ",
+                    "[REDACTED:assignment-secret], DB_USER: app}\n",
+                ),
+            ),
+            (
+                _join("API_TOKEN=", ASSIGNMENT_VALUE, "]\n"),
+                "API_TOKEN=[REDACTED:assignment-secret]]\n",
+            ),
+            (
+                _join('secrets: {api_key: "', ASSIGNMENT_VALUE, '"}\n'),
+                _join(
+                    'secrets: {api_key: "',
+                    '[REDACTED:assignment-secret]"}\n',
+                ),
+            ),
+            (
+                _join("allowed_tokens: [ ", ASSIGNMENT_VALUE, " ]\n"),
+                "allowed_tokens: [ [REDACTED:assignment-secret] ]\n",
+            ),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertGreaterEqual(
+                    redact.shannon_entropy(ASSIGNMENT_VALUE),
+                    redact.ENTROPY_FLOOR,
+                )
+                screened, _ = self.assertRedacted(
+                    text, ASSIGNMENT_VALUE, "assignment-secret"
+                )
+                self.assertEqual(screened, expected)
+
+    def test_colon_boundary(self) -> None:
+        """A value ending in a colon redacts; a nested mapping's key does not.
+
+        A token that ends in ``:`` and is followed by more text on the line is
+        the key of a nested mapping, so the outer assignment leaves it for the
+        inner key's own match; a token ending in ``:`` at end of line or before
+        a comment is the value, and the colon goes with it.
+        """
+        cases = (
+            (
+                _join("DB_PASSWORD=", ASSIGNMENT_VALUE, ":\n"),
+                "DB_PASSWORD=[REDACTED:assignment-secret]\n",
+            ),
+            (
+                _join("api_key: ", ASSIGNMENT_VALUE, ": # note\n"),
+                "api_key: [REDACTED:assignment-secret] # note\n",
+            ),
+            (
+                _join("secrets: {api_key : ", ASSIGNMENT_VALUE, "}\n"),
+                "secrets: {api_key : [REDACTED:assignment-secret]}\n",
+            ),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                screened, _ = self.assertRedacted(
+                    text, ASSIGNMENT_VALUE, "assignment-secret"
+                )
+                self.assertEqual(screened, expected)
+
+
+    def test_quoted_keyword_argument_value(self) -> None:
+        """A quoted keyword argument in source code is still redacted."""
+        bracketed = _join("q8Vx", "2Nm5", "(", "Kp7Rt", "4Wz9Ab")
+        cases = (
+            ('client = Client(api_key="', '")\n', ASSIGNMENT_VALUE),
+            ('client = Client(api_key="', '")\n', bracketed),
+            ("conn = Connector(secret='", "')\n", ASSIGNMENT_VALUE),
+        )
+        for prefix, suffix, value in cases:
+            with self.subTest(value=value):
+                self.assertGreaterEqual(
+                    redact.shannon_entropy(value), redact.ENTROPY_FLOOR
+                )
+                screened, _ = self.assertRedacted(
+                    _join(prefix, value, suffix),
+                    value,
+                    "assignment-secret",
+                )
+                self.assertEqual(
+                    screened,
+                    _join(prefix, "[REDACTED:assignment-secret]", suffix),
+                )
+
     def test_every_keyword_selects_the_assignment_rule(self) -> None:
         cases = (
             ("secret", "client_secret"),
@@ -633,6 +740,39 @@ class TestAssignmentRule(RedactionTestCase):
 
     def test_near_miss_below_entropy_floor(self) -> None:
         self.assertUntouched(_join("DB_PASSWORD=", "a" * 24, "\n"))
+
+    def test_near_miss_source_code_expression(self) -> None:
+        """Python call, index and argument syntax is code, not a secret.
+
+        The captured text clears the entropy floor in every case; the
+        parenthesis cutting or following the unquoted token is what decides.
+        """
+        shapes = (
+            "credential_source=sanitise_field(credential_source, 120),\n",
+            "report.external_keys = extract_external_config_keys(\n",
+            "for artefact in sorted(artefacts, key=_artefact_sort_key):\n",
+            'token = os.environ.get(variable_name, "")\n',
+            "key = (candidate.rule_id, candidate.line)\n",
+            "connection_evidence = sorted(set(self.connection_evidence))\n",
+        )
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                self.assertUntouched(shape)
+
+    def test_near_miss_collection_unpack(self) -> None:
+        """A Python unpack inside a collection is code, not a scalar.
+
+        Each captured token clears the entropy floor, and the `{` would
+        otherwise be consumed as a flow-collection opener; an unpack opening
+        with `*` right inside a collection is what decides.
+        """
+        shapes = (
+            "            keywords = {**func.keywords, **keywords}\n",
+            "    tokens = {**opts.envValues, **overrides}\n",
+        )
+        for shape in shapes:
+            with self.subTest(shape=shape):
+                self.assertUntouched(shape)
 
 
 class TestRulePrecedence(RedactionTestCase):
