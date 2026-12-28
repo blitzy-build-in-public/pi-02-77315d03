@@ -1,0 +1,11 @@
+path	artefact_class	digest	landing	size_bytes	redaction_count	notes
+CODEOWNERS	project_document	96ed1b6e422aa7ac9f6052339c23e23b97ee8554634669a1b5a5919d5c49d895	verbatim	51	0	
+LICENSE	project_document	c6105b87fddd6e8e19ef4347039bfae294d4dea7cee5cf45fcda5095ba16c0cd	verbatim	1067	0	
+README.md	project_document	58e6348efdaa0c9cd4254840fdae6edaca2570413df7f083a7ce3fc9c9212bb7	verbatim	145	0	
+assets/logo.png	binary		filelist_only		0	binary
+config/app.yaml	configuration	1e021ddd745d264758d23d5bb5b4a3f9aadef9bf23b9c4845b4fe261abdd6ed4	verbatim	357	0	
+docs/handbook.md	project_document	4d13f1cba8bcbe89e48b6df99d4f62e0c9e4875229aa6b66bd94c501deac0b8a	excerpt	295	0	oversize
+package.json	configuration	bc864dfcf0fdf4112de65812dc15f2e3e896ac4af2d80af33b34a8d0e63ba04b	verbatim	80	0	
+requirements.txt	configuration	1656e769657f3a2af2445b17f0c39fee05de2aa0ad267e82114e141688f3d3cf	verbatim	32	0	
+src/handler.py	source	9e8eeaba284d3ed981fcadf2b21802033cf7ff8cf03a30aa91065be9fc066fd4	verbatim	166	1	
+src/shared_util.py	source	a964291ad32d94ec1b27eb18fea51d42a6f7b93ab4b74e5b39fdf7ff337123af	verbatim	138	0	

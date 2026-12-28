@@ -1,0 +1,7 @@
+path	artefact_class	digest	landing	size_bytes	redaction_count	notes
+README.md	project_document	df9d3d7254be0673c6f24be9aea9a198732e5cf1a59918c78c4d51b9a95eb110	verbatim	146	0	
+config/app.yaml	configuration	d3ad21a101e99aeba0c4a22c5659088a3cd25e4af94738725b399516d4c00883	verbatim	354	0	
+package.json	configuration	1b31528bcf4368c5438f034192b81f2494b5b2bd58425b3c60c9d835a55fec63	verbatim	80	0	
+requirements.txt	configuration	16d47a55c8ca06b608a0cb88589103e648ba96d88d47f87182b8bdfd3cc8c11e	verbatim	32	0	
+src/handler.py	source	cf041c58bb27b88559fd8defd863eefc09c43cdc217942a7c514f3a359823876	verbatim	146	0	
+src/shared_util.py	source	a964291ad32d94ec1b27eb18fea51d42a6f7b93ab4b74e5b39fdf7ff337123af	verbatim	138	0	

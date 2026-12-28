@@ -1013,7 +1013,15 @@ def normalise_source_text(text: str) -> str:
 
     Block comments are removed first, then Python docstring-only lines are
     dropped, then ``#`` and ``//`` line comments are cut, blank lines dropped,
-    whitespace runs collapsed to a single space and the result trimmed.
+    whitespace runs collapsed to a single space and each kept line trimmed.
+    The kept lines are joined with a newline and the result ends with one, so
+    a file that normalises to no lines at all yields the empty string.
+
+    Arguments:
+        text: The decoded source text to normalise.
+
+    Returns:
+        The normalised text, or ``""`` when no line survives.
     """
     without_blocks = _BLOCK_COMMENT_RE.sub(" ", text)
     kept: list[str] = []
@@ -1036,7 +1044,9 @@ def normalise_source_text(text: str) -> str:
         collapsed = _WHITESPACE_RUN_RE.sub(" ", cut).strip()
         if collapsed:
             kept.append(collapsed)
-    return " ".join(kept)
+    if not kept:
+        return ""
+    return "\n".join(kept) + "\n"
 
 
 def normalised_digest(path: str, data: bytes) -> str | None:

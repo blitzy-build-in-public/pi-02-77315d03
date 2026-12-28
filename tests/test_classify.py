@@ -18,6 +18,7 @@ Run with ``python3 -m unittest discover -s tests`` from the repository root.
 
 from __future__ import annotations
 
+import hashlib
 import sys
 import unittest
 from pathlib import Path
@@ -476,6 +477,142 @@ class TestLandingGate(unittest.TestCase):
     def test_unknown_class_raises_value_error(self):
         with self.assertRaises(ValueError):
             collect_artefacts.decide_landing("nonsense", 100, False)
+
+
+class TestSourceNormalisation(unittest.TestCase):
+    """Comment and whitespace normalisation behind ``normalised_digest``.
+
+    The steps are fixed: strip ``#`` and ``//`` line comments and ``/* */``
+    block comments, drop Python docstring-only lines, drop blank lines,
+    collapse whitespace runs to a single space and trim.  The kept lines are
+    joined with a newline and the result ends with one -- the form the
+    committed fixture manifests pin their ``normalised_digest`` values to, so
+    a collection run over byte-identical content reproduces them.
+    """
+
+    # The 138 bytes of src/shared_util.py in the two-repository fixture corpus
+    # and the digest that fixture manifest records for it, built here so the
+    # test reads no corpus file.
+    SHARED_UTIL = (
+        "def clamp(value, low, high):\n"
+        "    return max(low, min(high, value))\n"
+        "\n"
+        "\n"
+        "def slugify(name):\n"
+        '    return name.strip().lower().replace(" ", "-")\n'
+    )
+    SHARED_UTIL_DIGEST = (
+        "b4bd4b0f4bb7ea14f477bb52766eba33f80d152028770ede52a1a86929402027"
+    )
+
+    # The 166 bytes of the team-alpha src/handler.py fixture artefact: a
+    # docstring-only line, and the redaction placeholder its landed copy
+    # carries.
+    ALPHA_HANDLER = (
+        '"""Order handler for service-one."""\n'
+        "\n"
+        'api_token = "[REDACTED:assignment-secret]"\n'
+        "\n"
+        "\n"
+        "def handle(request):\n"
+        '    return {"status": "ok", "path": request.get("path", "/")}\n'
+    )
+    ALPHA_HANDLER_DIGEST = (
+        "0b52a90e715d4483a5df5b6eaf165fbc6095e2143eec0fed75da7b849ba2c30e"
+    )
+
+    def normalise(self, text: str) -> str:
+        """Return ``text`` normalised as the collector normalises it."""
+        return collect_artefacts.normalise_source_text(text)
+
+    def test_kept_lines_are_joined_with_a_newline_and_end_with_one(self):
+        self.assertEqual(
+            self.normalise(
+                "def slugify(name):\n"
+                "    return name.strip().lower()\n"
+            ),
+            "def slugify(name):\nreturn name.strip().lower()\n",
+        )
+
+    def test_kept_lines_are_not_joined_with_a_space(self):
+        result = self.normalise("first=1\nsecond=2\n")
+        self.assertEqual(result, "first=1\nsecond=2\n")
+        self.assertNotIn(" ", result)
+
+    def test_blank_and_comment_only_lines_are_dropped(self):
+        self.assertEqual(
+            self.normalise(
+                "\n"
+                "# a leading comment\n"
+                "value = 1  # and a trailing one\n"
+                "\n"
+                "\n"
+            ),
+            "value = 1\n",
+        )
+
+    def test_slash_line_comment_and_block_comment_are_removed(self):
+        self.assertEqual(
+            self.normalise(
+                "/*\n"
+                " * a block comment\n"
+                " */\n"
+                "var total = 0; // running total\n"
+            ),
+            "var total = 0;\n",
+        )
+
+    def test_docstring_only_lines_are_dropped(self):
+        self.assertEqual(
+            self.normalise(
+                '"""Module docstring."""\n'
+                "\n"
+                "def handler():\n"
+                "    return 1\n"
+            ),
+            "def handler():\nreturn 1\n",
+        )
+
+    def test_normalised_text_holds_no_blank_line_and_no_trailing_space(self):
+        result = self.normalise(self.SHARED_UTIL)
+        self.assertNotIn("\n\n", result)
+        self.assertTrue(result.endswith("\n"))
+        self.assertEqual(result, result.rstrip() + "\n")
+
+    def test_digest_is_taken_over_the_normalised_lines(self):
+        self.assertEqual(
+            collect_artefacts.normalised_digest(
+                "src/shared_util.py", self.SHARED_UTIL.encode("utf-8")
+            ),
+            self.SHARED_UTIL_DIGEST,
+        )
+
+    def test_digest_of_a_docstring_artefact_matches_its_pinned_value(self):
+        self.assertEqual(
+            collect_artefacts.normalised_digest(
+                "src/handler.py", self.ALPHA_HANDLER.encode("utf-8")
+            ),
+            self.ALPHA_HANDLER_DIGEST,
+        )
+
+    def test_text_with_no_kept_line_normalises_to_the_empty_string(self):
+        self.assertEqual(self.normalise("# only a comment\n\n"), "")
+        self.assertEqual(
+            collect_artefacts.normalised_digest(
+                "src/empty.py", b"# nothing\n"
+            ),
+            hashlib.sha256(b"").hexdigest(),
+        )
+
+    def test_extension_outside_the_fixed_list_has_no_normalised_digest(self):
+        self.assertIsNone(
+            collect_artefacts.normalised_digest(
+                "config/app.yaml", b"port: 8080\n"
+            )
+        )
+        self.assertIsNone(
+            collect_artefacts.normalised_digest("README.md", b"# Review\n")
+        )
 
 
 if __name__ == "__main__":
