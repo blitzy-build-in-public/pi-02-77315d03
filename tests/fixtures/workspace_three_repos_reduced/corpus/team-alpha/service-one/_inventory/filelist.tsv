@@ -1,3 +1,3 @@
 path	artefact_class	digest	landing	size_bytes	redaction_count	notes
-config/app.yaml	configuration	1e021ddd745d264758d23d5bb5b4a3f9aadef9bf23b9c4845b4fe261abdd6ed4	verbatim	357	0	
+config/app.yaml	configuration	56d2fbe9882a16efc62ffab805b91332e36afe922655629a5f04c4d6c6785b61	verbatim	357	0	
 requirements.txt	configuration	1656e769657f3a2af2445b17f0c39fee05de2aa0ad267e82114e141688f3d3cf	verbatim	32	0	
