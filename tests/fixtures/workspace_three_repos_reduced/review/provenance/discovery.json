@@ -1,0 +1,110 @@
+{
+  "as_of": "2025-01-15T00:00:00Z",
+  "rungs": [
+    {
+      "rung": "R1",
+      "command_shape": "git remote -v; git config --get-regexp; git submodule status",
+      "outcome": "success",
+      "candidates_found": 3,
+      "detail": "three local git checkouts under the workspace declare configured remotes"
+    },
+    {
+      "rung": "R2",
+      "command_shape": "rg -n repository references across README, ownership files and CI definitions",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no declared-relationship files reference additional repositories"
+    },
+    {
+      "rung": "R3",
+      "command_shape": "findmnt -rno TARGET with a bounded listing of each local mount",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no local mount outside the workspace is readable"
+    },
+    {
+      "rung": "R4",
+      "command_shape": "bounded search for *.bundle, *.tar.gz, *.tgz and *.zip exports",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no team-supplied bundle or archive present"
+    },
+    {
+      "rung": "R5",
+      "command_shape": "GET host repository listing endpoint using a credential variable name only",
+      "outcome": "no_credential",
+      "candidates_found": 0,
+      "detail": "no credential variable present; listing not attempted"
+    }
+  ],
+  "candidates": [
+    {
+      "repository_id": "team-alpha/service-one",
+      "repository_name": "service-one",
+      "owning_team": "team-alpha",
+      "remote_location": "https://git.example.test/acme/service-one.git",
+      "connection_evidence": [
+        "configured git remote origin https://git.example.test/acme/service-one.git"
+      ],
+      "discovery_rung": "R1",
+      "access_route": "clone",
+      "revision": null,
+      "tree_oid": null,
+      "archived": false,
+      "fork": false,
+      "read_only": true,
+      "write_permitted": false,
+      "licence_files": [],
+      "retrieved_at": null,
+      "tool_versions": {},
+      "counts": {}
+    },
+    {
+      "repository_id": "team-beta/service-two",
+      "repository_name": "service-two",
+      "owning_team": "team-beta",
+      "remote_location": "https://git.example.test/acme/service-two.git",
+      "connection_evidence": [
+        "configured git remote origin https://git.example.test/acme/service-two.git"
+      ],
+      "discovery_rung": "R1",
+      "access_route": "clone",
+      "revision": null,
+      "tree_oid": null,
+      "archived": false,
+      "fork": false,
+      "read_only": true,
+      "write_permitted": false,
+      "licence_files": [],
+      "retrieved_at": null,
+      "tool_versions": {},
+      "counts": {}
+    },
+    {
+      "repository_id": "team-gamma/service-three",
+      "repository_name": "service-three",
+      "owning_team": null,
+      "remote_location": "https://git.example.test/acme/service-three.git",
+      "connection_evidence": [
+        "configured git remote origin https://git.example.test/acme/service-three.git"
+      ],
+      "discovery_rung": "R1",
+      "access_route": "clone",
+      "revision": null,
+      "tree_oid": null,
+      "archived": false,
+      "fork": false,
+      "read_only": true,
+      "write_permitted": false,
+      "licence_files": [],
+      "retrieved_at": null,
+      "tool_versions": {},
+      "counts": {}
+    }
+  ],
+  "credential_scope": {
+    "present": false,
+    "variable_names": [],
+    "claimed_scope": "none"
+  }
+}
