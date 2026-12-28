@@ -1,0 +1,207 @@
+{
+  "schema_version": "1",
+  "generated_at": "2025-01-15T00:00:00Z",
+  "repositories": [
+    {
+      "repository_id": "team-alpha/service-one",
+      "repository_name": "service-one",
+      "owning_team": "team-alpha",
+      "remote_location": "https://git.example.test/acme/service-one.git",
+      "connection_evidence": [
+        "configured git remote origin https://git.example.test/acme/service-one.git"
+      ],
+      "discovery_rung": "R1",
+      "access_route": "clone",
+      "revision": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4",
+      "tree_oid": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5",
+      "archived": false,
+      "fork": false,
+      "read_only": true,
+      "write_permitted": false,
+      "licence_files": [],
+      "retrieved_at": "2025-01-15T00:00:00Z",
+      "tool_versions": {
+        "git": "2.43.0",
+        "python": "3.12.3",
+        "rg": "14.1.0",
+        "tar": "1.35",
+        "sha256sum": "9.4"
+      },
+      "counts": {
+        "files_total": 2,
+        "files_by_class": {
+          "source": 0,
+          "project_document": 0,
+          "configuration": 2,
+          "binary": 0,
+          "other": 0
+        },
+        "artefacts_landed": 2,
+        "excerpts": 0,
+        "redactions": 0,
+        "unparsed": 1
+      }
+    },
+    {
+      "repository_id": "team-beta/service-two",
+      "repository_name": "service-two",
+      "owning_team": "team-beta",
+      "remote_location": "https://git.example.test/acme/service-two.git",
+      "connection_evidence": [
+        "configured git remote origin https://git.example.test/acme/service-two.git"
+      ],
+      "discovery_rung": "R1",
+      "access_route": "clone",
+      "revision": "c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6",
+      "tree_oid": "d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f607",
+      "archived": false,
+      "fork": false,
+      "read_only": true,
+      "write_permitted": false,
+      "licence_files": [],
+      "retrieved_at": "2025-01-15T00:00:00Z",
+      "tool_versions": {
+        "git": "2.43.0",
+        "python": "3.12.3",
+        "rg": "14.1.0",
+        "tar": "1.35",
+        "sha256sum": "9.4"
+      },
+      "counts": {
+        "files_total": 2,
+        "files_by_class": {
+          "source": 0,
+          "project_document": 0,
+          "configuration": 2,
+          "binary": 0,
+          "other": 0
+        },
+        "artefacts_landed": 2,
+        "excerpts": 0,
+        "redactions": 0,
+        "unparsed": 1
+      }
+    },
+    {
+      "repository_id": "team-gamma/service-three",
+      "repository_name": "service-three",
+      "owning_team": null,
+      "remote_location": "https://git.example.test/acme/service-three.git",
+      "connection_evidence": [
+        "configured git remote origin https://git.example.test/acme/service-three.git"
+      ],
+      "discovery_rung": "R1",
+      "access_route": "clone",
+      "revision": null,
+      "tree_oid": null,
+      "archived": false,
+      "fork": false,
+      "read_only": true,
+      "write_permitted": false,
+      "licence_files": [],
+      "retrieved_at": "2025-01-15T00:00:00Z",
+      "tool_versions": {
+        "git": "2.43.0",
+        "python": "3.12.3",
+        "rg": "14.1.0",
+        "tar": "1.35",
+        "sha256sum": "9.4"
+      },
+      "counts": {
+        "files_total": 0,
+        "files_by_class": {
+          "source": 0,
+          "project_document": 0,
+          "configuration": 0,
+          "binary": 0,
+          "other": 0
+        },
+        "artefacts_landed": 0,
+        "excerpts": 0,
+        "redactions": 0,
+        "unparsed": 0
+      }
+    }
+  ],
+  "artefacts": [
+    {
+      "repository_id": "team-alpha/service-one",
+      "path": "config/app.yaml",
+      "artefact_class": "configuration",
+      "landing": "verbatim",
+      "corpus_path": "corpus/team-alpha/service-one/files/config/app.yaml",
+      "size_bytes": 357,
+      "blob_oid": null,
+      "sha256": "56d2fbe9882a16efc62ffab805b91332e36afe922655629a5f04c4d6c6785b61",
+      "normalised_digest": null,
+      "citation": [
+        "review/narrative/team-alpha/service-one.md"
+      ],
+      "redaction_count": 0,
+      "notes": null
+    },
+    {
+      "repository_id": "team-alpha/service-one",
+      "path": "requirements.txt",
+      "artefact_class": "configuration",
+      "landing": "verbatim",
+      "corpus_path": "corpus/team-alpha/service-one/files/requirements.txt",
+      "size_bytes": 32,
+      "blob_oid": null,
+      "sha256": "1656e769657f3a2af2445b17f0c39fee05de2aa0ad267e82114e141688f3d3cf",
+      "normalised_digest": null,
+      "citation": [
+        "review/narrative/team-alpha/service-one.md"
+      ],
+      "redaction_count": 0,
+      "notes": null
+    },
+    {
+      "repository_id": "team-beta/service-two",
+      "path": "config/app.yaml",
+      "artefact_class": "configuration",
+      "landing": "verbatim",
+      "corpus_path": "corpus/team-beta/service-two/files/config/app.yaml",
+      "size_bytes": 354,
+      "blob_oid": null,
+      "sha256": "d3ad21a101e99aeba0c4a22c5659088a3cd25e4af94738725b399516d4c00883",
+      "normalised_digest": null,
+      "citation": [
+        "review/narrative/team-beta/service-two.md"
+      ],
+      "redaction_count": 0,
+      "notes": null
+    },
+    {
+      "repository_id": "team-beta/service-two",
+      "path": "requirements.txt",
+      "artefact_class": "configuration",
+      "landing": "verbatim",
+      "corpus_path": "corpus/team-beta/service-two/files/requirements.txt",
+      "size_bytes": 32,
+      "blob_oid": null,
+      "sha256": "16d47a55c8ca06b608a0cb88589103e648ba96d88d47f87182b8bdfd3cc8c11e",
+      "normalised_digest": null,
+      "citation": [
+        "review/narrative/team-beta/service-two.md"
+      ],
+      "redaction_count": 0,
+      "notes": null
+    }
+  ],
+  "redactions": [],
+  "unresolved_external_config": [
+    {
+      "repository_id": "team-alpha/service-one",
+      "path": "config/app.yaml",
+      "key": "SMTP_HOST",
+      "source_kind": "env_var"
+    },
+    {
+      "repository_id": "team-beta/service-two",
+      "path": "config/app.yaml",
+      "key": "SMTP_HOST",
+      "source_kind": "env_var"
+    }
+  ]
+}

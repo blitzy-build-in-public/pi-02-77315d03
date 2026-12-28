@@ -1,0 +1,46 @@
+{
+  "as_of": "2025-01-15T00:00:00Z",
+  "rungs": [
+    {
+      "rung": "R1",
+      "command_shape": "git remote -v; git config --get-regexp; git submodule status",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no git repository or configured remote found under the workspace"
+    },
+    {
+      "rung": "R2",
+      "command_shape": "rg -n repository references across README, ownership files and CI definitions",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no declared-relationship files present"
+    },
+    {
+      "rung": "R3",
+      "command_shape": "findmnt -rno TARGET with a bounded listing of each local mount",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no readable local mount outside the workspace"
+    },
+    {
+      "rung": "R4",
+      "command_shape": "bounded search for *.bundle, *.tar.gz, *.tgz and *.zip exports",
+      "outcome": "absent",
+      "candidates_found": 0,
+      "detail": "no team-supplied bundle or archive present"
+    },
+    {
+      "rung": "R5",
+      "command_shape": "GET host repository listing endpoint using a credential variable name only",
+      "outcome": "no_credential",
+      "candidates_found": 0,
+      "detail": "no credential variable present; listing not attempted"
+    }
+  ],
+  "candidates": [],
+  "credential_scope": {
+    "present": false,
+    "variable_names": [],
+    "claimed_scope": "none"
+  }
+}
