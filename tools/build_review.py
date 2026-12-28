@@ -1295,11 +1295,15 @@ def derive_configuration_divergence(
 
     Every landed ``configuration`` artefact of a covered family is parsed into
     dotted key paths; a key becomes a divergence row when at least two
-    repositories carry it and their normalised values differ (or one side
-    could not be parsed).  Identity keys ``name``, ``description``, ``id`` and
-    ``url`` are suppressed and counted.  Internal hostnames and private
-    addresses are rendered as ``<internal:aN>`` labels assigned by sorting the
-    distinct values.
+    repositories carry it and their normalised values differ, when one side
+    could not be parsed, or when no participating repository resolved a value
+    at all.  A key whose participants are all unparsed is still emitted, with
+    classification ``unparsed`` and baseline ``unparsed`` on basis ``modal``
+    unless the manifest declares a baseline for it; no value is guessed for
+    it.  Identity keys ``name``, ``description``, ``id`` and ``url`` are
+    suppressed and counted.  Internal hostnames and private addresses are
+    rendered as ``<internal:aN>`` labels assigned by sorting the distinct
+    values.
 
     Arguments:
         manifest: The manifest record.
@@ -1378,8 +1382,6 @@ def derive_configuration_divergence(
             set(bucket) - set(concrete)
         )
         distinct_values = sorted(set(concrete.values()))
-        if not distinct_values:
-            continue
         if len(distinct_values) == 1 and not unparsed_repositories:
             continue
         lookup = f"{family}:{key_path}"
@@ -1387,6 +1389,12 @@ def derive_configuration_divergence(
         if declared_value is not None:
             baseline = declared_value
             basis = "declared"
+        elif not concrete:
+            # No participant resolved a value, so the baseline is the
+            # unanimous unparsed state rather than a guessed value: the row
+            # reports unparsed coverage and stays inside the closed basis set.
+            baseline = "unparsed"
+            basis = "modal"
         else:
             counts: dict[str, int] = {}
             for value in concrete.values():
@@ -3804,7 +3812,10 @@ def _render_registers(registers: Sequence[Register]) -> list[str]:
                 "two repositories sharing a label share the value, and two with "
                 "different labels have drifted. The values themselves stay in the "
                 "corpus. Citations carry `repository:path:line` for both sides of "
-                "every difference."
+                "every difference. A row classified `unparsed` marks a key that "
+                "could not be resolved in at least one participating repository; "
+                "where every participant is unparsed, the row reports unparsed "
+                "coverage rather than a difference between resolved values."
             )
             lines.append("")
 
