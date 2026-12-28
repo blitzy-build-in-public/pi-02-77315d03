@@ -170,9 +170,9 @@
       "artefact_class": "project_document",
       "landing": "excerpt",
       "corpus_path": "corpus/team-alpha/service-one/excerpts/docs/handbook.md",
-      "size_bytes": 295,
-      "blob_oid": null,
-      "sha256": "4d13f1cba8bcbe89e48b6df99d4f62e0c9e4875229aa6b66bd94c501deac0b8a",
+      "size_bytes": 300087,
+      "blob_oid": "f4b8667e0754821cd5f19b420a1c575f0a5f898e",
+      "sha256": null,
       "normalised_digest": null,
       "citation": [
         "review/narrative/team-alpha/service-one.md"

@@ -623,14 +623,16 @@ class TestExcerptRendering(unittest.TestCase):
     and revision, which is what keeps it from being mistaken for a verbatim
     copy, and a body holding the passage the narrative cites -- the head of the
     file when no range is cited -- bounded by the excerpt line and byte caps.
-    The header form, the body and the 295-byte digest below are the ones the
-    two-repository fixture pins for ``docs/handbook.md``, built here so the
-    test reads no corpus file.
+    The header form and the body are the ones the two-repository fixture's
+    landed excerpt of ``docs/handbook.md`` carries, built here so the test
+    reads no corpus file; the 295 bytes and digest below are that excerpt
+    file's own, while the fixture's manifest, filelist.tsv and ATT-0005 record
+    the retrieved source document it was cut from.
     """
 
     # The four screened body lines of the fixture's docs/handbook.md excerpt,
-    # the cited range that covers them, and the digest the fixture manifest,
-    # filelist.tsv and ATT-0005 pin for the landed excerpt.
+    # the cited range that covers them, and the size and digest of the landed
+    # excerpt file those lines render to.
     HANDBOOK_BODY = (
         "## Order intake\n"
         "\n"

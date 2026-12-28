@@ -27,6 +27,14 @@ UTF-8), or content above ``SCREENING_CEILING_BYTES``.  Input that produces no
 finding is returned byte-identical: line endings, whitespace and trailing
 newlines are never normalised.
 
+A replacement keeps the artefact's line structure.  A block whose span covers
+several lines -- ``private-key-block`` alone today -- keeps every line break it
+covered: the placeholder takes the block's first line and each further line the
+span covered keeps its own terminator, so the artefact keeps its line count and
+a line below the block stays at its own line number.  Excerpts are cut by line
+number from the screened bytes, so a citation below such a block has to name
+the same line in the source, in the landed copy and in that copy's excerpt.
+
 No function of the secret value is retained
 -------------------------------------------
 A matched value is never printed, logged, returned, truncated or hashed.  A
@@ -351,7 +359,8 @@ _SLACK_TOKEN_RE: re.Pattern[str] = re.compile(
 )
 
 # RFC 7468: the whole block from its BEGIN line through its END line, so no key
-# material survives the replacement.  DOTALL spans the body's line breaks.
+# material survives the replacement.  DOTALL spans the body's line breaks,
+# which the replacement writes back so the block keeps its line count.
 _PRIVATE_KEY_BLOCK_RE: re.Pattern[str] = re.compile(
     r"-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----"
     r".*?"
@@ -781,6 +790,47 @@ def _is_acceptable(
     return True
 
 
+# Line breaks inside a replaced span, in either ending style, so the breaks a
+# multi-line block covered are written back exactly as the source had them.
+_LINE_BREAK_RE: re.Pattern[str] = re.compile(r"\r\n|[\r\n]")
+
+
+def _replacement_text(text: str, candidate: _Candidate) -> str:
+    """Return the text that takes the place of one accepted span.
+
+    Arguments:
+        text: The text the span was located in.
+        candidate: The accepted span and the rule that claimed it.
+
+    Returns:
+        The ``[REDACTED:<rule-id>]`` placeholder followed by the line breaks
+        the span covered, in order.  The placeholder therefore sits on the
+        span's first line and every further line the span covered keeps its
+        own terminator and any text that followed the span on it, so the
+        artefact's line count and the line number of every line below the span
+        are unchanged.  A span confined to one line yields the placeholder
+        alone.  A block that ends the artefact on an unterminated last line
+        closes with the placeholder as well, because that line has to keep
+        content of its own to stay a line at all.
+
+    Raises:
+        Nothing.
+
+    Touches neither the filesystem nor the network.
+    """
+    placeholder = PLACEHOLDER_TEMPLATE.format(rule_id=candidate.rule_id)
+    covered = text[candidate.start : candidate.end]
+    breaks = "".join(
+        match.group(0) for match in _LINE_BREAK_RE.finditer(covered)
+    )
+    unterminated_end = (
+        candidate.end == len(text)
+        and breaks != ""
+        and not text.endswith(("\r", "\n"))
+    )
+    return placeholder + breaks + (placeholder if unterminated_end else "")
+
+
 def _redact_text(text: str) -> tuple[str, list[Redaction]]:
     """Replace every accepted secret value in ``text`` with its placeholder.
 
@@ -828,7 +878,7 @@ def _redact_text(text: str) -> tuple[str, list[Redaction]]:
     cursor = 0
     for candidate in accepted:
         parts.append(text[cursor : candidate.start])
-        parts.append(PLACEHOLDER_TEMPLATE.format(rule_id=candidate.rule_id))
+        parts.append(_replacement_text(text, candidate))
         cursor = candidate.end
     parts.append(text[cursor:])
 

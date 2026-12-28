@@ -388,7 +388,64 @@ class TestStructuralRules(RedactionTestCase):
         self.assertTrue(screened.endswith("\nafter\n"))
         self.assertEqual(
             screened,
-            "before\n[REDACTED:private-key-block]\nafter\n",
+            "before\n[REDACTED:private-key-block]\n\n\nafter\n",
+        )
+
+    def test_private_key_block_keeps_line_numbers(self) -> None:
+        # The screened artefact has the source's line count, so a narrative
+        # citation naming a line below the block still finds that line: the
+        # placeholder takes the block's first line and its remaining lines stay
+        # empty rather than collapsing.
+        head = [f"head {n:02d}" for n in range(1, 10)]
+        tail = [f"tail {n:02d}" for n in range(13, 61)]
+        lines = [*head, private_key_block("RSA PRIVATE KEY"), *tail]
+        text = "\n".join(lines) + "\n"
+        screened, findings = self.assertRedacted(
+            text, KEY_BODY, "private-key-block"
+        )
+        source_lines = text.splitlines()
+        screened_lines = screened.splitlines()
+        self.assertEqual(len(source_lines), 60)
+        self.assertEqual(len(screened_lines), len(source_lines))
+        self.assertEqual(screened_lines[:9], head)
+        self.assertEqual(
+            screened_lines[9:12],
+            ["[REDACTED:private-key-block]", "", ""],
+        )
+        self.assertEqual(screened_lines[12:], tail)
+        self.assertEqual(
+            [(finding.rule_id, finding.line) for finding in findings],
+            [("private-key-block", 10)],
+        )
+
+    def test_private_key_block_preserves_crlf_line_endings(self) -> None:
+        # Line endings are never normalised: a block written with CRLF keeps
+        # CRLF on the lines it covered.
+        block = private_key_block("RSA PRIVATE KEY").replace("\n", "\r\n")
+        text = _join("before\r\n", block, "\r\nafter\r\n")
+        screened, _ = self.assertRedacted(
+            text, KEY_BODY, "private-key-block"
+        )
+        self.assertEqual(
+            screened,
+            "before\r\n[REDACTED:private-key-block]\r\n\r\n\r\nafter\r\n",
+        )
+
+    def test_private_key_block_at_unterminated_end_keeps_lines(self) -> None:
+        # A block that runs to the end of an artefact whose last line carries
+        # no terminator still leaves the source's line count: its last line
+        # closes with the placeholder, because an empty unterminated line is
+        # not a line and a citation of it would fall past the end.
+        text = _join("before\n", private_key_block("RSA PRIVATE KEY"))
+        screened, _ = self.assertRedacted(
+            text, KEY_BODY, "private-key-block"
+        )
+        self.assertEqual(len(text.splitlines()), 4)
+        self.assertEqual(len(screened.splitlines()), 4)
+        self.assertEqual(
+            screened,
+            "before\n[REDACTED:private-key-block]\n\n"
+            "[REDACTED:private-key-block]",
         )
 
     def test_private_key_block_variants(self) -> None:

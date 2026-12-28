@@ -4,7 +4,7 @@ LICENSE	project_document	c6105b87fddd6e8e19ef4347039bfae294d4dea7cee5cf45fcda509
 README.md	project_document	58e6348efdaa0c9cd4254840fdae6edaca2570413df7f083a7ce3fc9c9212bb7	verbatim	145	0	
 assets/logo.png	binary		filelist_only		0	binary
 config/app.yaml	configuration	56d2fbe9882a16efc62ffab805b91332e36afe922655629a5f04c4d6c6785b61	verbatim	357	0	
-docs/handbook.md	project_document	4d13f1cba8bcbe89e48b6df99d4f62e0c9e4875229aa6b66bd94c501deac0b8a	excerpt	295	0	oversize
+docs/handbook.md	project_document	f4b8667e0754821cd5f19b420a1c575f0a5f898e	excerpt	300087	0	oversize
 package.json	configuration	bc864dfcf0fdf4112de65812dc15f2e3e896ac4af2d80af33b34a8d0e63ba04b	verbatim	80	0	
 requirements.txt	configuration	1656e769657f3a2af2445b17f0c39fee05de2aa0ad267e82114e141688f3d3cf	verbatim	32	0	
 src/handler.py	source	9e8eeaba284d3ed981fcadf2b21802033cf7ff8cf03a30aa91065be9fc066fd4	verbatim	166	1	
