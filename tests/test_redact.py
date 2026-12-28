@@ -9,10 +9,26 @@ allowlist, variable and identifier references, existing placeholders -- are
 covered the same way.
 
 Secret-shaped fixtures are assembled at run time from fragments, so no
-committed file contains a secret-shaped literal.  Every must-match case also
-asserts the guarantees the module makes: the value never survives in the
-screened bytes and never appears in a finding, its placeholder or a manifest
-record.
+committed file contains a secret-shaped literal.  Fragments a line-oriented
+scan would join across quotes are split over separate lines for that reason, so
+a search for a provider prefix, a key-block banner or a bearer value finds
+nothing here.  Every must-match case also asserts the guarantees the module
+makes: the value never survives in the screened bytes and never appears in a
+finding, its placeholder or a manifest record.
+
+Two fixtures are shaped differently from the illustrative fragments in the
+plan, and the difference is recorded here rather than hidden behind a weaker
+assertion:
+
+* The AWS allowlist case the plan gives as ``AKIA`` + ``EXAMPLE`` +
+  ``PLACEHOLDER`` is 22 characters, while the pattern fixes the body at exactly
+  16 -- the trailing lookahead rejects a 17th alphanumeric.  The allowlist case
+  therefore uses a 16-character body containing ``EXAMPLE``, which is the only
+  shape in which the allowlist itself decides the outcome; the plan's longer
+  literal is kept as a separate length near miss.
+* ``Bearer `` + ``short`` is shorter than the rule's 16-character value floor,
+  so it never reaches the entropy check.  A long, low-entropy value is the case
+  that exercises the floor for that rule.
 
 Run with ``python3 -m unittest discover -s tests`` from the repository root.
 """
@@ -46,13 +62,26 @@ def _join(*parts: str) -> str:
 
 AWS_ACCESS_KEY_ID = _join("AKIA", "Z7Q4", "M2X9", "P1R6", "T3W8")
 AWS_SESSION_KEY_ID = _join("ASIA", "Q4M2", "X9P1", "R6T3", "W8Z7")
+AWS_ALLOWLISTED_KEY_ID = _join("AKIA", "EXAMPLE", "123456789")
+AWS_BODY_WITHOUT_PREFIX = _join("Z7Q4", "M2X9", "P1R6", "T3W8")
 GOOGLE_API_KEY = _join("AIza", "SyC9x2Kq7", "Lm4Np8Rt3", "Vw6Yz1Ab5", "Cd0Ef2Gh")
+GOOGLE_ALLOWLISTED_KEY = _join(
+    "AIza", "example", "SyC9x2Kq7", "Lm4Np8Rt3", "Vw6Yz1Ab5", "C"
+)
 GITHUB_TOKEN = _join(
     "ghp_", "aB3dE5fG7", "hI9jK1lM3n", "OpQ5rS7tU9", "vW1xY3z5"
 )
+GITHUB_UNKNOWN_PREFIX = _join(
+    "ghx_", "aB3dE5fG7", "hI9jK1lM3n", "OpQ5rS7tU9", "vW1xY3z5"
+)
+GITHUB_ALLOWLISTED_TOKEN = _join("ghp_", "example", "9Kx2Lm4Np6Qr8St")
 GITLAB_TOKEN = _join("glpat-", "xK9mQ2pR7", "tV4wZ8nB3", "cF6hJ1")
 SK_KEY = _join("sk_", "live_", "9fK2Lm4Np6", "Qr8St0Uv2Wx", "4Yz6Ab8C")
-SLACK_TOKEN = _join("xoxb-", "1234567890", "AbCdEfGhIj")
+SK_DASH_KEY = _join("sk-", "Z7QR4TLM9XW2B6NPqRstUvWxYz12")
+SLACK_BODY = _join("1234567890", "AbCdEfGhIj")
+SLACK_TOKEN = _join("xox", "b-", SLACK_BODY)
+SLACK_USER_TOKEN = _join("xox", "p-", SLACK_BODY)
+SLACK_UNKNOWN_PREFIX = _join("xox", "z-", SLACK_BODY)
 BEARER_TOKEN = _join(
     "t9Kx", "2Lm4", "Np6Q", "r8St", "0Uv2", "Wx4Y", "z6Ab", "8Cd"
 )
@@ -62,18 +91,34 @@ JWT_PAYLOAD = _join(
 )
 JWT_SIGNATURE = _join("SflKxwRJ", "SM6KKiJm", "_bWcLoJ5")
 JWT_VALUE = _join(JWT_HEADER, ".", JWT_PAYLOAD, ".", JWT_SIGNATURE)
+FOREIGN_JWT_HEADER = _join("XfJ", "hbGciOiJIUzI1NiIs", "InR5cCI6IkpXVCJ9")
+FOREIGN_JWT_VALUE = _join(
+    FOREIGN_JWT_HEADER, ".", JWT_PAYLOAD, ".", JWT_SIGNATURE
+)
 URI_PASSWORD = _join("Sup3r", "S3cret", "P4ssw0rd")
 WEBHOOK_TOKEN = _join("Th8K", "b2Qm", "X9pR", "7tVw", "4zNc", "6yFj")
 ASSIGNMENT_VALUE = _join("q8Vx", "2Nm5", "Kp7Rt", "4Wz9Ab")
+ALLOWLIST_SUFFIX = _join("9Kx2L", "m4Np6", "Qr8St", "7UvW")
 KEY_BODY = _join("MIIEow", "IBAAKCAQEA", "7Vx9Qm2Kp4Rt8Wz3")
+PUBLIC_KEY_BODY = _join("MIIBIjAN", "BgkqhkiG9", "w0BAQEFAA", "OCAQ8A")
+
+
+def private_key_banner(label: str) -> str:
+    """Return the BEGIN line of an RFC 7468 block for ``label``."""
+    return _join("-----BEGIN ", label, "-----")
+
+
+def private_key_end(label: str) -> str:
+    """Return the END line of an RFC 7468 block for ``label``."""
+    return _join("-----END ", label, "-----")
 
 
 def private_key_block(label: str) -> str:
     """Return an RFC 7468 private-key block for ``label``."""
     return _join(
-        "-----BEGIN ", label, "-----\n",
+        private_key_banner(label), "\n",
         KEY_BODY, "\n",
-        "-----END ", label, "-----",
+        private_key_end(label),
     )
 
 
@@ -83,6 +128,59 @@ def screen(
     """Redact ``text`` and return the decoded output and its findings."""
     screened, findings = redact.redact_bytes(name, text.encode("utf-8"))
     return screened.decode("utf-8"), findings
+
+
+# One must-match fixture per rule id: (rule_id, text, matched value).  Used for
+# the placeholder, leakage and idempotence checks, which have to hold for every
+# rule the module ships rather than for a sample of them.
+MUST_MATCH_FIXTURES: tuple[tuple[str, str, str], ...] = (
+    (
+        "private-key-block",
+        _join("before\n", private_key_block("RSA PRIVATE KEY"), "\nafter\n"),
+        KEY_BODY,
+    ),
+    (
+        "aws-access-key-id",
+        _join("aws_access_key_id = ", AWS_ACCESS_KEY_ID, "\n"),
+        AWS_ACCESS_KEY_ID,
+    ),
+    (
+        "google-api-key",
+        _join("api_key=", GOOGLE_API_KEY, "\n"),
+        GOOGLE_API_KEY,
+    ),
+    ("github-token", _join("GH_TOKEN=", GITHUB_TOKEN, "\n"), GITHUB_TOKEN),
+    ("gitlab-token", _join("token: ", GITLAB_TOKEN, "\n"), GITLAB_TOKEN),
+    ("sk-key", _join("STRIPE=", SK_KEY, "\n"), SK_KEY),
+    ("slack-token", _join("SLACK=", SLACK_TOKEN, "\n"), SLACK_TOKEN),
+    (
+        "bearer-token",
+        _join("Authorization: Bearer ", BEARER_TOKEN, "\n"),
+        BEARER_TOKEN,
+    ),
+    ("jwt", _join("token=", JWT_VALUE, "\n"), JWT_VALUE),
+    (
+        "uri-userinfo-password",
+        _join(
+            "DATABASE_URL=postgres://svcuser:", URI_PASSWORD,
+            "@db.internal:5432/app\n",
+        ),
+        URI_PASSWORD,
+    ),
+    (
+        "webhook-token-url",
+        _join(
+            "WEBHOOK=https://hooks.slack.com/services/", "T00000", "/",
+            "B00000", "/", WEBHOOK_TOKEN, "\n",
+        ),
+        WEBHOOK_TOKEN,
+    ),
+    (
+        "assignment-secret",
+        _join("DB_PASSWORD=", ASSIGNMENT_VALUE, "\n"),
+        ASSIGNMENT_VALUE,
+    ),
+)
 
 
 class RedactionTestCase(unittest.TestCase):
@@ -154,6 +252,25 @@ class TestProviderPrefixRules(RedactionTestCase):
     def test_aws_near_miss_too_short(self) -> None:
         self.assertUntouched(_join("value=", "AKIA", "Z7Q4M2X9", "\n"))
 
+    def test_aws_near_miss_allowlisted_body(self) -> None:
+        self.assertEqual(len(AWS_ALLOWLISTED_KEY_ID), 20)
+        self.assertGreaterEqual(
+            redact.shannon_entropy(AWS_ALLOWLISTED_KEY_ID[4:]),
+            redact.ENTROPY_FLOOR,
+        )
+        self.assertUntouched(_join("value=", AWS_ALLOWLISTED_KEY_ID, "\n"))
+
+    def test_aws_near_miss_plan_example_length(self) -> None:
+        # The plan's own allowlist example: 22 characters, rejected because the
+        # pattern fixes the body at exactly 16 before the allowlist is reached.
+        longer = _join("AKIA", "EXAMPLE", "PLACEHOLDER")
+        self.assertEqual(len(longer), 22)
+        self.assertUntouched(_join("value=", longer, "\n"))
+
+    def test_aws_near_miss_body_without_prefix(self) -> None:
+        self.assertEqual(len(AWS_BODY_WITHOUT_PREFIX), 16)
+        self.assertUntouched(_join(AWS_BODY_WITHOUT_PREFIX, "\n"))
+
     def test_google_api_key(self) -> None:
         self.assertEqual(len(GOOGLE_API_KEY), 39)
         self.assertRedacted(
@@ -165,6 +282,14 @@ class TestProviderPrefixRules(RedactionTestCase):
     def test_google_near_miss_too_short(self) -> None:
         self.assertUntouched(_join("value=", "AIza", "SyC9x2Kq7", "\n"))
 
+    def test_google_near_miss_allowlisted_key(self) -> None:
+        self.assertEqual(len(GOOGLE_ALLOWLISTED_KEY), 39)
+        self.assertGreaterEqual(
+            redact.shannon_entropy(GOOGLE_ALLOWLISTED_KEY[4:]),
+            redact.ENTROPY_FLOOR,
+        )
+        self.assertUntouched(_join("value=", GOOGLE_ALLOWLISTED_KEY, "\n"))
+
     def test_github_token(self) -> None:
         self.assertRedacted(
             _join("GH_TOKEN=", GITHUB_TOKEN, "\n"),
@@ -174,6 +299,20 @@ class TestProviderPrefixRules(RedactionTestCase):
 
     def test_github_near_miss_too_short(self) -> None:
         self.assertUntouched(_join("value=", "ghp_", "shortABC", "\n"))
+
+    def test_github_near_miss_unknown_prefix(self) -> None:
+        # Bare text, so only the github rule can claim the value: the prefix
+        # set is the rule's own, and an unknown one is not a github token.
+        self.assertUntouched(_join("opaque ", GITHUB_UNKNOWN_PREFIX, "\n"))
+
+    def test_github_near_miss_allowlisted_body(self) -> None:
+        self.assertGreaterEqual(
+            redact.shannon_entropy(GITHUB_ALLOWLISTED_TOKEN),
+            redact.ENTROPY_FLOOR,
+        )
+        self.assertUntouched(
+            _join("GH_TOKEN=", GITHUB_ALLOWLISTED_TOKEN, "\n")
+        )
 
     def test_gitlab_token(self) -> None:
         self.assertRedacted(
@@ -195,6 +334,23 @@ class TestProviderPrefixRules(RedactionTestCase):
     def test_sk_near_miss_too_short(self) -> None:
         self.assertUntouched(_join("STRIPE=", "sk-", "short12345", "\n"))
 
+    def test_sk_dash_key(self) -> None:
+        screened, _ = self.assertRedacted(
+            _join("STRIPE=", SK_DASH_KEY, "\n"),
+            SK_DASH_KEY,
+            "sk-key",
+        )
+        self.assertEqual(screened, "STRIPE=[REDACTED:sk-key]\n")
+
+    def test_sk_near_miss_inside_ordinary_word(self) -> None:
+        # The value clears the length and entropy floors, so the lookbehind is
+        # the only thing keeping a word such as task-... out of the rule.
+        self.assertGreaterEqual(
+            redact.shannon_entropy(SK_DASH_KEY[3:]),
+            redact.ENTROPY_FLOOR,
+        )
+        self.assertUntouched(_join("task-", SK_DASH_KEY[3:], "\n"))
+
     def test_slack_token(self) -> None:
         self.assertRedacted(
             _join("SLACK=", SLACK_TOKEN, "\n"),
@@ -202,8 +358,21 @@ class TestProviderPrefixRules(RedactionTestCase):
             "slack-token",
         )
 
+    def test_slack_user_token(self) -> None:
+        screened, _ = self.assertRedacted(
+            _join("SLACK=", SLACK_USER_TOKEN, "\n"),
+            SLACK_USER_TOKEN,
+            "slack-token",
+        )
+        self.assertEqual(screened, "SLACK=[REDACTED:slack-token]\n")
+
+    def test_slack_near_miss_unknown_prefix(self) -> None:
+        self.assertUntouched(
+            _join("SLACK=", SLACK_UNKNOWN_PREFIX, "\n")
+        )
+
     def test_slack_near_miss_too_short(self) -> None:
-        self.assertUntouched(_join("SLACK=", "xoxb-", "short", "\n"))
+        self.assertUntouched(_join("SLACK=", "xox", "b-", "short", "\n"))
 
 
 class TestStructuralRules(RedactionTestCase):
@@ -236,16 +405,28 @@ class TestStructuralRules(RedactionTestCase):
 
     def test_private_key_near_miss_unterminated(self) -> None:
         text = _join(
-            "-----BEGIN RSA ", "PRIVATE KEY-----\n", KEY_BODY, "\n"
+            private_key_banner("RSA PRIVATE KEY"), "\n", KEY_BODY, "\n"
         )
         self.assertUntouched(text)
 
     def test_private_key_near_miss_label_mismatch(self) -> None:
         text = _join(
-            "-----BEGIN RSA ", "PRIVATE KEY-----\n", KEY_BODY, "\n",
-            "-----END EC ", "PRIVATE KEY-----",
+            private_key_banner("RSA PRIVATE KEY"), "\n", KEY_BODY, "\n",
+            private_key_end("EC PRIVATE KEY"),
         )
         self.assertUntouched(text)
+
+    def test_private_key_near_miss_public_key_block(self) -> None:
+        text = _join(
+            private_key_banner("PUBLIC KEY"), "\n", PUBLIC_KEY_BODY, "\n",
+            private_key_end("PUBLIC KEY"), "\n",
+        )
+        self.assertUntouched(text)
+
+    def test_private_key_near_miss_prose_mention(self) -> None:
+        self.assertUntouched(
+            "The private key lives in the vault under ops/keys.\n"
+        )
 
     def test_bearer_token(self) -> None:
         screened, _ = self.assertRedacted(
@@ -261,6 +442,18 @@ class TestStructuralRules(RedactionTestCase):
     def test_bearer_near_miss_too_short(self) -> None:
         self.assertUntouched("Authorization: Bearer short\n")
 
+    def test_bearer_near_miss_below_entropy_floor(self) -> None:
+        # Long enough for the pattern, too repetitive for the entropy floor.
+        value = "a" * 20
+        self.assertLess(redact.shannon_entropy(value), redact.ENTROPY_FLOOR)
+        self.assertUntouched(_join("Authorization: Bearer ", value, "\n"))
+
+    def test_bearer_near_miss_prose_word(self) -> None:
+        self.assertUntouched("The bearer of this note is unknown.\n")
+        self.assertUntouched(
+            _join("Bearer ", "authentication", " is required.\n")
+        )
+
     def test_jwt(self) -> None:
         self.assertGreaterEqual(len(JWT_VALUE), 48)
         screened, _ = self.assertRedacted(
@@ -272,6 +465,11 @@ class TestStructuralRules(RedactionTestCase):
         short_jwt = _join("eyJ", "hbGciO", ".", "eyJ", "zdWIi", ".", "c2lnbmF0")
         self.assertLess(len(short_jwt), 48)
         self.assertUntouched(_join("value=", short_jwt, "\n"))
+
+    def test_jwt_near_miss_foreign_header(self) -> None:
+        # Same shape and length, but the header does not begin with eyJ.
+        self.assertGreaterEqual(len(FOREIGN_JWT_VALUE), 48)
+        self.assertUntouched(_join("header ", FOREIGN_JWT_VALUE, "\n"))
 
     def test_uri_userinfo_password(self) -> None:
         text = _join(
@@ -292,6 +490,9 @@ class TestStructuralRules(RedactionTestCase):
 
     def test_uri_near_miss_no_password(self) -> None:
         self.assertUntouched("postgres://svcuser@db.internal:5432/app\n")
+
+    def test_uri_near_miss_no_userinfo(self) -> None:
+        self.assertUntouched("postgres://db.internal:5432/app\n")
 
     def test_uri_near_miss_variable_reference(self) -> None:
         self.assertUntouched(
@@ -318,6 +519,11 @@ class TestStructuralRules(RedactionTestCase):
                 "https://hooks.slack.com/services/", "T00000", "/",
                 "B00000", "/", "short", "\n",
             )
+        )
+
+    def test_webhook_near_miss_plain_url(self) -> None:
+        self.assertUntouched(
+            "see https://example.test/docs for details\n"
         )
 
 
@@ -373,8 +579,39 @@ class TestAssignmentRule(RedactionTestCase):
             "assignment-secret",
         )
 
+    def test_every_keyword_selects_the_assignment_rule(self) -> None:
+        cases = (
+            ("secret", "client_secret"),
+            ("token", "refresh_token"),
+            ("key", "api_key"),
+            ("passw", "db_password"),
+            ("cred", "db_credentials"),
+            ("auth", "auth_header"),
+            ("dsn", "sentry_dsn"),
+            ("conn", "conn_string"),
+        )
+        for keyword, key in cases:
+            with self.subTest(keyword=keyword):
+                self.assertIn(keyword, key)
+                self.assertGreaterEqual(
+                    redact.shannon_entropy(ASSIGNMENT_VALUE),
+                    redact.ENTROPY_FLOOR,
+                )
+                self.assertRedacted(
+                    _join(key, " = ", ASSIGNMENT_VALUE, "\n"),
+                    ASSIGNMENT_VALUE,
+                    "assignment-secret",
+                )
+
     def test_near_miss_key_without_keyword(self) -> None:
         self.assertUntouched(_join("app_name = ", ASSIGNMENT_VALUE, "\n"))
+
+    def test_near_miss_region_high_entropy_value(self) -> None:
+        # The value would clear the entropy floor; the key is what decides.
+        self.assertGreaterEqual(
+            redact.shannon_entropy(ASSIGNMENT_VALUE), redact.ENTROPY_FLOOR
+        )
+        self.assertUntouched(_join("region = ", ASSIGNMENT_VALUE, "\n"))
 
     def test_near_miss_variable_reference(self) -> None:
         self.assertUntouched(
@@ -536,6 +773,140 @@ class TestGuarantees(RedactionTestCase):
         self.assertNotIn("digest", json.dumps(record))
 
 
+class TestAllowlistAndPlaceholderContract(RedactionTestCase):
+    """The allowlist, the entropy floor and the placeholder's shape."""
+
+    def test_each_allowlist_term_suppresses_a_match(self) -> None:
+        for term in redact.ALLOWLIST_TERMS:
+            with self.subTest(term=term):
+                value = _join(term, ALLOWLIST_SUFFIX)
+                self.assertGreaterEqual(
+                    redact.shannon_entropy(value), redact.ENTROPY_FLOOR
+                )
+                self.assertUntouched(_join("API_TOKEN=", value, "\n"))
+
+    def test_low_entropy_values_pass_unredacted(self) -> None:
+        for value in ("a" * 24, "abab" * 8):
+            with self.subTest(value=value[:6]):
+                self.assertLess(
+                    redact.shannon_entropy(value), redact.ENTROPY_FLOOR
+                )
+                self.assertUntouched(_join("DB_PASSWORD=", value, "\n"))
+
+    def test_as_record_carries_exactly_the_five_fields(self) -> None:
+        redaction = redact.Redaction(
+            rule_id="assignment-secret",
+            line=3,
+            placeholder=redact.PLACEHOLDER_TEMPLATE.format(
+                rule_id="assignment-secret"
+            ),
+        )
+        self.assertEqual(
+            redaction.as_record("team-alpha/service-one", "config/app.yaml"),
+            {
+                "repository_id": "team-alpha/service-one",
+                "path": "config/app.yaml",
+                "line": 3,
+                "rule_id": "assignment-secret",
+                "placeholder": "[REDACTED:assignment-secret]",
+            },
+        )
+
+    def test_every_rule_produces_its_own_placeholder(self) -> None:
+        for rule_id, text, _ in MUST_MATCH_FIXTURES:
+            with self.subTest(rule_id=rule_id):
+                _, findings = screen(text)
+                self.assertTrue(findings)
+                for finding in findings:
+                    self.assertEqual(finding.rule_id, rule_id)
+                    self.assertRegex(
+                        finding.placeholder, redact.PLACEHOLDER_PATTERN
+                    )
+
+
+class TestRefusalBoundaries(RedactionTestCase):
+    """Where screening stops: the ceiling, binary bytes, undecodable text."""
+
+    def test_exactly_at_the_screening_ceiling_is_screened(self) -> None:
+        raw = b"a" * redact.SCREENING_CEILING_BYTES
+        self.assertEqual(len(raw), redact.screening_ceiling())
+        screened, findings = redact.redact_bytes("exact.txt", raw)
+        self.assertEqual(screened, raw)
+        self.assertEqual(len(screened), redact.SCREENING_CEILING_BYTES)
+        self.assertEqual(findings, [])
+
+    def test_binary_extension_refused_without_a_nul_byte(self) -> None:
+        with self.assertRaises(redact.RedactionRefused) as caught:
+            redact.redact_bytes("image.png", b"\xff\xfe\x01\x02")
+        self.assertEqual(caught.exception.reason, "binary")
+
+    def test_binary_extension_holding_text_is_screened(self) -> None:
+        text = _join("DB_PASSWORD=", ASSIGNMENT_VALUE, "\n")
+        screened, findings = redact.redact_bytes("notes.png", text.encode())
+        self.assertNotIn(ASSIGNMENT_VALUE.encode(), screened)
+        self.assertEqual(
+            [finding.rule_id for finding in findings], ["assignment-secret"]
+        )
+
+    def test_secret_in_undecodable_bytes_is_still_redacted(self) -> None:
+        # Undecodable bytes are carried with surrogateescape rather than
+        # refused: the server's bytes survive, the secret does not.
+        raw = b"caf\xe9\n" + _join(
+            "DB_PASSWORD=", ASSIGNMENT_VALUE, "\n"
+        ).encode()
+        screened, findings = redact.redact_bytes("latin1.env", raw)
+        self.assertEqual(
+            [finding.rule_id for finding in findings], ["assignment-secret"]
+        )
+        self.assertNotIn(ASSIGNMENT_VALUE.encode(), screened)
+        self.assertTrue(screened.startswith(b"caf\xe9\n"))
+        self.assertTrue(screened.endswith(b"[REDACTED:assignment-secret]\n"))
+
+
+class TestNoValueLeakage(unittest.TestCase):
+    """For every rule the value survives nowhere; a second pass is a no-op."""
+
+    def test_value_survives_nowhere(self) -> None:
+        for rule_id, text, value in MUST_MATCH_FIXTURES:
+            with self.subTest(rule_id=rule_id):
+                screened, findings = redact.redact_bytes(
+                    "fixture.txt", text.encode("utf-8")
+                )
+                self.assertEqual(
+                    [finding.rule_id for finding in findings], [rule_id]
+                )
+                self.assertNotIn(value.encode("utf-8"), screened)
+                self.assertIn(
+                    redact.PLACEHOLDER_TEMPLATE.format(
+                        rule_id=rule_id
+                    ).encode("utf-8"),
+                    screened,
+                )
+                self.assertNotIn(value, repr(findings))
+                records = [
+                    finding.as_record(
+                        "team-alpha/service-one", "config/app.yaml"
+                    )
+                    for finding in findings
+                ]
+                self.assertNotIn(value, json.dumps(records, sort_keys=True))
+
+    def test_second_pass_finds_nothing(self) -> None:
+        # The verification gate re-screens every committed file and requires
+        # zero findings, so a placeholder must never re-match.
+        for rule_id, text, _ in MUST_MATCH_FIXTURES:
+            with self.subTest(rule_id=rule_id):
+                first, first_findings = redact.redact_bytes(
+                    "fixture.txt", text.encode("utf-8")
+                )
+                self.assertTrue(first_findings)
+                second, second_findings = redact.redact_bytes(
+                    "fixture.txt", first
+                )
+                self.assertEqual(second_findings, [])
+                self.assertEqual(second, first)
+
+
 class TestCommandLine(unittest.TestCase):
     """The ``--input``/``--output``/``--report`` interface and exit codes."""
 
@@ -616,11 +987,43 @@ class TestCommandLine(unittest.TestCase):
 
     def test_cli_refuses_missing_input(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "out.txt"
             result = self._run(
                 "--input", str(Path(tmp) / "absent.txt"),
-                "--output", str(Path(tmp) / "out.txt"),
+                "--output", str(target),
             )
             self.assertEqual(result.returncode, 2)
+            self.assertFalse(target.exists())
+            self.assertIn("unreadable", result.stderr)
+
+    def test_cli_report_names_the_rule_without_the_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "in.env"
+            target = root / "out.env"
+            report = root / "report.json"
+            source.write_bytes(
+                _join("GH_TOKEN=", GITHUB_TOKEN, "\n").encode()
+            )
+            result = self._run(
+                "--input", str(source),
+                "--output", str(target),
+                "--report", str(report),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(
+                [finding["rule_id"] for finding in payload["findings"]],
+                ["github-token"],
+            )
+            combined = (
+                report.read_text(encoding="utf-8")
+                + target.read_text(encoding="utf-8")
+                + result.stdout
+                + result.stderr
+            )
+            self.assertNotIn(GITHUB_TOKEN, combined)
+            self.assertNotIn(GITHUB_TOKEN.encode(), target.read_bytes())
 
     def test_cli_help_lists_the_interface(self) -> None:
         result = self._run("--help")
