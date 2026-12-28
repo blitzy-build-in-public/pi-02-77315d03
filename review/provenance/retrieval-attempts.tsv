@@ -1,0 +1,2 @@
+attempt_id	repository_id	resource	rung	method	interface	credential_source	outcome	bytes	detail	attempted_at
+A-0001	estate	repository	L6	request	discovery.json	none	no_route	0	no connected repository was discovered by rungs R1-R5; request recorded for the requester to supply a remote, a local path, an export or a credential scope; the missing repository set is the single blocking gap	2026-12-28T08:00:33Z
