@@ -1,0 +1,15 @@
+# Root-anchored by design: unanchored rules such as `__pycache__/` or `*.pyc` would also
+# match landed peer files under corpus/, silently dropping evidence from the commit while the
+# verification gate, which reads the filesystem, still passed.
+
+# Staging area for unredacted working copies while retrieval is in flight; never committable.
+/.work/
+
+# Byte-code directory written when tools/ modules import each other.
+/tools/__pycache__/
+
+# Byte-code directory written by `python3 -m unittest discover -s tests`.
+/tests/__pycache__/
+
+# Any byte-code directory created directly at the repository root.
+/__pycache__/
