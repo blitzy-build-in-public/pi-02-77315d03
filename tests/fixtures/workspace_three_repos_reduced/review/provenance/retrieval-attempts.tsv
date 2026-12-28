@@ -1,0 +1,9 @@
+attempt_id	repository_id	resource	rung	method	interface	credential_source	outcome	bytes	detail	attempted_at
+ATT-0001	team-alpha/service-one	repository	L2	clone	git-upload-pack	none	success	0	depth-1 blobless sparse clone pinned to a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4	2025-01-15T00:00:00Z
+ATT-0002	team-alpha/service-one	configuration	L2	clone	git-upload-pack	none	success	389	config/app.yaml, requirements.txt landed verbatim	2025-01-15T00:00:00Z
+ATT-0003	team-beta/service-two	repository	L2	clone	git-upload-pack	none	success	0	depth-1 blobless sparse clone pinned to c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6	2025-01-15T00:00:00Z
+ATT-0004	team-beta/service-two	configuration	L2	clone	git-upload-pack	none	success	386	config/app.yaml, requirements.txt landed verbatim	2025-01-15T00:00:00Z
+ATT-0005	team-gamma/service-three	repository	L2	clone	git-upload-pack	none	denied	0	remote refused authentication within the held credential scope	2025-01-15T00:00:00Z
+ATT-0006	team-gamma/service-three	repository	L3	archive_endpoint	http-get	none	denied	0	archive endpoint returned 403 for the pinned commit	2025-01-15T00:00:00Z
+ATT-0007	team-gamma/service-three	repository	L4	export	filesystem	none	absent	0	no team-supplied bundle or archive found	2025-01-15T00:00:00Z
+ATT-0008	team-gamma/service-three	repository	L6	request	recorded-request	none	no_route	0	request recorded for team-gamma; no reply awaited	2025-01-15T00:00:00Z
